@@ -7,7 +7,9 @@ import { exportSettings as exportSettingsDefaults } from '../../config';
 import { alertblocks, codeblocks } from '../../core/mappings/editorBlocks';
 import type { ToolbarDropdownKey } from '../../core/providers/CommandProvider';
 import { dom } from '../../dom';
+import { logger } from '../../util';
 import { useManagers } from '../contexts/ManagersContext';
+import { useSettings } from '../contexts/SettingsContext';
 import { useModals } from '../contexts/ModalsContext';
 import { useTranslation } from '../hooks/useTranslation';
 import { Icon } from './Icon';
@@ -28,6 +30,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   workspaceGroupRef,
 }) => {
   const { mode, editorManager, bridgeManager, providers } = useManagers();
+  const { settings, updateSetting } = useSettings();
   const { openModal } = useModals();
   const { t } = useTranslation();
 
@@ -54,11 +57,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     return () => commands.setOpenDropdown(null);
   }, [providers.commands]);
 
-  const handleResetSplit = () =>
+  const handleResetSplit = () => {
+    updateSetting('editorVisible', true);
     workspaceGroupRef.current?.setLayout({
       'editor-pane': 50,
       'preview-pane': 50,
     });
+  };
 
   const inline = (syntax: string) => () => {
     providers.commands?.editInline(syntax);
@@ -86,7 +91,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const buildExportHtml = () => {
     const settings =
       providers.exportSettings?.getSettings() ?? exportSettingsDefaults;
-    return HTMLExporter.generateHTML(dom.preview.dom.outerHTML, settings);
+    return HTMLExporter.prepareHTML(dom.preview.dom.outerHTML, settings);
   };
 
   const handleSave = () => {
@@ -103,10 +108,14 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
   const handleExport = (type: 'html' | 'pdf') => () => {
     const content = buildExportHtml();
-    if (bridgeManager) {
-      bridgeManager.exportToDifferentFormat({ content, type });
+    if (bridgeManager && mode === 'desktop') {
+      void content
+        .then((prepared) =>
+          bridgeManager.exportToDifferentFormat({ content: prepared, type }),
+        )
+        .catch((error) => logger.error('EditorToolbar.export', error));
     } else {
-      HTMLExporter.webExport(
+      void HTMLExporter.webExport(
         content,
         'text/html',
         type === 'pdf' ? '.pdf' : '.html',
@@ -115,6 +124,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   };
 
   const openExportSettingsModal = () => openModal('exportSettings');
+
   const handleDelete = () => editorManager?.resetContent();
 
   // Find the host once; we render via createPortal into the static
@@ -127,6 +137,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
   const content = (
     <div className="flex items-center gap-1">
+      <ToolbarButton
+        title={t(
+          settings.editorVisible
+            ? 'toolbar:hide_editor'
+            : 'toolbar:show_editor',
+        )}
+        pressed={!settings.editorVisible}
+        onClick={() => updateSetting('editorVisible', !settings.editorVisible)}
+      >
+        <Icon name="eye" />
+      </ToolbarButton>
       <ToolbarButton
         title={t('toolbar:reset_split')}
         onClick={handleResetSplit}
@@ -188,9 +209,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             title={t('toolbar:table_menu_tooltip')}
-            className="h-7 w-7 p-0"
+            aria-label={t('toolbar:table_menu_tooltip')}
+            className="h-[30px] w-[30px] p-0"
           >
             <Icon name="table" />
           </Button>
@@ -224,12 +246,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               }
             />
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={insertTable}
-          >
+          <Button type="button" size="sm" variant="ghost" onClick={insertTable}>
             {t('menus-tables:insert_table')}
           </Button>
         </PopoverContent>
@@ -250,9 +267,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             title={t('toolbar:codeblock_menu_tooltip')}
-            className="h-7 w-7 p-0"
+            aria-label={t('toolbar:codeblock_menu_tooltip')}
+            className="h-[30px] w-[30px] p-0"
           >
             <Icon name="code" />
           </Button>
@@ -263,7 +281,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           className="w-auto p-1"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          {codeblocks.map((block, idx) => (
+          {codeblocks.map((block) => (
             <React.Fragment key={block.type}>
               <MenuItem onClick={insertCodeblock(block.type.toLowerCase())}>
                 <Icon name={block.type === 'Sh' ? 'terminal' : 'code'} />
@@ -271,8 +289,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                   {highlightChord(block.label ?? block.type, block.key)}
                 </span>
               </MenuItem>
-              {(idx === 0 || idx === 6 || idx === 8) && (
-                <div className="my-1 border-t border-border" />
+              {['Sh', 'Go', 'YAML'].includes(block.type) && (
+                <div role="separator" className="my-1 border-t border-border" />
               )}
             </React.Fragment>
           ))}
@@ -288,9 +306,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             title={t('toolbar:alert_menu_tooltip')}
-            className="h-7 w-7 p-0"
+            aria-label={t('toolbar:alert_menu_tooltip')}
+            className="h-[30px] w-[30px] p-0"
           >
             <Icon name="exclamation-circle" />
           </Button>
@@ -340,16 +359,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       <Button
         type="button"
         size="sm"
-        variant="outline"
+        variant="ghost"
         title={t('toolbar:export_html_tooltip')}
+        aria-label={t('toolbar:export_html_tooltip')}
         onClick={handleExport('html')}
-        className="h-7 gap-1"
+        className="h-[30px] gap-1"
       >
         <Icon name="file-export" />
-        <span className="text-xs">
-          <span className="hidden md:inline">
-            {t('toolbar:export_to_prefix')}
-          </span>
+        <span className="hidden xl:inline text-xs">
+          <span>{t('toolbar:export_to_prefix')}</span>
           {t('toolbar:export_html_label')}
         </span>
       </Button>
@@ -357,16 +375,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       <Button
         type="button"
         size="sm"
-        variant="outline"
+        variant="ghost"
         title={t('toolbar:export_pdf_tooltip')}
+        aria-label={t('toolbar:export_pdf_tooltip')}
         onClick={handleExport('pdf')}
-        className="h-7 gap-1"
+        className="h-[30px] gap-1"
       >
         <Icon name="file-pdf" />
-        <span className="text-xs">
-          <span className="hidden md:inline">
-            {t('toolbar:export_to_prefix')}
-          </span>
+        <span className="hidden xl:inline text-xs">
+          <span>{t('toolbar:export_to_prefix')}</span>
           {t('toolbar:export_pdf_label')}
         </span>
       </Button>
@@ -382,16 +399,19 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
 const ToolbarButton: React.FC<{
   title: string;
+  pressed?: boolean;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ title, onClick, children }) => (
+}> = ({ title, pressed, onClick, children }) => (
   <Button
     type="button"
     size="sm"
-    variant="outline"
+    variant="ghost"
     title={title}
+    aria-label={title}
+    aria-pressed={pressed}
     onClick={onClick}
-    className="h-7 w-7 p-0"
+    className="h-[30px] w-[30px] p-0"
   >
     {children}
   </Button>
@@ -407,7 +427,7 @@ const MenuItem: React.FC<{
 }> = ({ onClick, children }) => (
   <button
     type="button"
-    className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+    className="flex w-full cursor-pointer items-center gap-2 min-h-8 rounded-sm px-3 py-1 text-left text-sm hover:bg-accent hover:text-accent-foreground"
     onClick={onClick}
   >
     {children}

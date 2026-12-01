@@ -4,6 +4,10 @@ export interface FileExplorerSettings {
   extensions: string[];
 }
 
+export interface PasteImagesSettings {
+  directory: string;
+}
+
 export interface EditorSettings {
   autoindent: boolean;
   darkmode: boolean;
@@ -14,8 +18,11 @@ export interface EditorSettings {
   scrollsync: boolean;
   /** Persist + restore tabs / cursor across launches. See SessionPayload. */
   sessionRestore: boolean;
+  assistantAutoOpenFiles: boolean;
+  editorVisible: boolean;
   locale: string;
   fileExplorer: FileExplorerSettings;
+  pasteImages: PasteImagesSettings;
 }
 
 export type EditorSettingsSnapshot = EditorSettings & {
