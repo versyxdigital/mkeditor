@@ -1,6 +1,11 @@
+const { featureFlags } = require('./feature-flags.cjs');
+
 /** Web OAuth uses public identifiers only and never reads desktop registration files. */
 function webCloudRegistration(env = process.env) {
-  const googleClientId = (env.MKEDITOR_WEB_GOOGLE_CLIENT_ID || '').trim();
+  const enabled = featureFlags(env).googleDrive;
+  const googleClientId = enabled
+    ? (env.MKEDITOR_WEB_GOOGLE_CLIENT_ID || '').trim()
+    : '';
   const dropboxAppKey = (env.MKEDITOR_WEB_DROPBOX_APP_KEY || '').trim();
   if (
     googleClientId &&
@@ -10,7 +15,7 @@ function webCloudRegistration(env = process.env) {
   if (dropboxAppKey && !/^[a-zA-Z0-9_-]{4,100}$/.test(dropboxAppKey))
     throw new Error('Invalid Dropbox web app key.');
   if (env.MKEDITOR_REQUIRE_WEB_CLOUD === 'true') {
-    if (!googleClientId)
+    if (enabled && !googleClientId)
       throw new Error(
         'MKEDITOR_WEB_GOOGLE_CLIENT_ID is required for this web build.',
       );

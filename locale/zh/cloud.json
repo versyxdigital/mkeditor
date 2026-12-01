@@ -3,7 +3,7 @@
   "web_storage_error": "无法访问浏览器存储。请检查此网站的存储权限和可用空间，然后重试。",
   "web_busy": "云存储已在另一个标签页中打开。请关闭该标签页，然后重新加载此页面。",
   "web_lock_unavailable": "此浏览器不支持安全云编辑所需的存储锁定。",
-  "web_intro": "连接 Google Drive 或 Dropbox。关闭或刷新标签页后需要重新连接，您的账户和草稿会保留。",
+  "web_intro": "连接 {{providers}}。关闭或刷新标签页后需要重新连接，您的账户和草稿会保留。",
   "web_unavailable": "云存储需要 HTTPS 和可用的浏览器存储空间。",
   "web_config_unavailable": "此网站尚未为该服务商配置浏览器登录。",
   "created_duplicate": "已创建 {{name}}。此文件夹中还有同名项目，两个项目均已保留。",

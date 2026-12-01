@@ -1,4 +1,8 @@
 /** @jest-environment node */
+
+jest.mock('../src/app/shared/features', () => ({
+  featureFlags: { googleDrive: true },
+}));
 import type { CloudCommand } from '../src/app/interfaces/Cloud';
 import { WebCloudService } from '../src/browser/core/cloud/WebCloudService';
 import {

@@ -442,6 +442,7 @@ test('public web registration ignores desktop secrets and rejects malformed iden
   expect(
     webCloudRegistration({
       MKEDITOR_WEB_GOOGLE_CLIENT_ID: config.googleClientId,
+      MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true',
       MKEDITOR_WEB_DROPBOX_APP_KEY: config.dropboxAppKey,
       MKEDITOR_GOOGLE_CLIENT_SECRET: 'never-bundle',
       MKEDITOR_GOOGLE_CLIENT_ID: 'desktop.apps.googleusercontent.com',
@@ -452,7 +453,10 @@ test('public web registration ignores desktop secrets and rejects malformed iden
     webCloudRegistration({ MKEDITOR_GOOGLE_CLIENT_SECRET: 'never-bundle' }),
   ).toEqual({ googleClientId: '', dropboxAppKey: '' });
   expect(() =>
-    webCloudRegistration({ MKEDITOR_WEB_GOOGLE_CLIENT_ID: 'invalid' }),
+    webCloudRegistration({
+      MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true',
+      MKEDITOR_WEB_GOOGLE_CLIENT_ID: 'invalid',
+    }),
   ).toThrow('Invalid Google');
   expect(() =>
     webCloudRegistration({ MKEDITOR_WEB_DROPBOX_APP_KEY: 'a b' }),

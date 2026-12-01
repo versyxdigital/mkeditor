@@ -10,6 +10,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { safeStorage } from 'electron';
 
+// Exercise the full provider contract even while release builds disable Drive.
+jest.mock('../src/app/shared/features', () => ({
+  featureFlags: { googleDrive: true },
+}));
+
 let fixture: Awaited<ReturnType<typeof driveFixture>>;
 let service: CloudService;
 let data: ReturnType<CloudPersistence['load']>;

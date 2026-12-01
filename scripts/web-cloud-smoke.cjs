@@ -74,6 +74,7 @@ async function build() {
     );
     return;
   }
+  process.env.MKEDITOR_ENABLE_GOOGLE_DRIVE = 'true';
   process.env.MKEDITOR_WEB_GOOGLE_CLIENT_ID =
     'fixture-web.apps.googleusercontent.com';
   process.env.MKEDITOR_WEB_DROPBOX_APP_KEY = 'fixture-web-dropbox';

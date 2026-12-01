@@ -47,11 +47,25 @@ Use Node.js 24.x. The `.nvmrc` file selects this major version for local version
 
 ### Google Drive build configuration
 
-Contributor builds work without a shared Google registration; the default Google sign-in button is disabled and the custom app option remains available. To include your own Desktop registration, copy `src/app/config/googleDrive.json` to `src/app/config/googleDrive.local.json` and enter the client ID and client secret in the `clientId` and `clientValue` fields. The local file is ignored by Git and excluded from installers.
+Google Drive is currently disabled by default while its production approval is on hold. Dropbox remains available. This is a build setting, not a user preference: disabled builds hide Drive connections and block Drive authorization, reads and writes, including custom registrations. Existing connection credentials and recovery drafts are retained for a later enabled build.
+
+To enable Drive, set `MKEDITOR_ENABLE_GOOGLE_DRIVE=true` in the environment for both renderer and main-process builds. For example, in PowerShell:
+
+```powershell
+$env:MKEDITOR_ENABLE_GOOGLE_DRIVE = 'true'
+npm run build-editor
+npm run build-app
+# For the standalone website instead:
+npm run build-web
+```
+
+Omitting the variable or setting it to `false` disables Drive; other values fail the build. The release workflow reads the repository Actions variable `MKEDITOR_ENABLE_GOOGLE_DRIVE`, defaulting to `false`, for desktop and web. Rebuild all affected targets after changing it. Already installed apps and deployed websites keep the setting they were built with.
+
+With Drive enabled, contributor builds work without a shared Google registration; the default Google sign-in button is disabled and the custom app option remains available. To include your own Desktop registration, copy `src/app/config/googleDrive.json` to `src/app/config/googleDrive.local.json` and enter the client ID and client secret in the `clientId` and `clientValue` fields. The local file is ignored by Git and excluded from installers. Disabled builds do not read this local registration and emit empty Google registration values.
 
 Builds can instead use `MKEDITOR_GOOGLE_CLIENT_ID` and `MKEDITOR_GOOGLE_CLIENT_SECRET` environment variables. They take precedence over the local file and must be provided together. `build-app`, `build-all`, `make-installer` and `publish` inject these values into `dist/app/config/googleDrive.json`; source files remain empty. The registration is still readable from a distributed desktop app, as expected for Google's public Desktop clients.
 
-The release workflow reads repository Actions secrets with those same two names. Maintainers must configure both before releasing. It sets `MKEDITOR_REQUIRE_GOOGLE_DRIVE=true` so a missing registration fails the release build. Pull-request CI requires no credentials.
+The release workflow reads repository Actions secrets with those same two names. Maintainers must configure both before releasing with Drive enabled. It sets `MKEDITOR_REQUIRE_GOOGLE_DRIVE=true` so a missing registration fails an enabled release build. Pull-request CI requires no credentials.
 
 ### Dropbox build configuration
 

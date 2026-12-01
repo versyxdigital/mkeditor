@@ -1,5 +1,7 @@
 # Cloud storage in the web editor
 
+Google Drive is currently disabled by default; Dropbox remains available. Set `MKEDITOR_ENABLE_GOOGLE_DRIVE=true` when building to enable Drive, subject to Google's production requirements. The release workflow reads the repository Actions variable with that name. Disabled builds omit the Google client ID, hide Drive entry points and block Drive operations without deleting connection metadata or recovery drafts. The Drive instructions below apply to enabled builds.
+
 Google Drive and Dropbox use the same Connections settings, cloud Explorer, remote tabs and conflict controls as desktop. Connect read-only, then choose **Enable editing** to grant write access. Provider limitations still apply: shared Google drives are read-only, and Dropbox moves remain disabled because the API cannot enforce source identity at mutation time.
 
 The storage dropdown beside the toolbar menu is always visible, starting with **Local files**. It offers branded Google Drive and Dropbox sign-in actions and **Manage connections** before any account is added. After connecting, select the account there to browse its files; the dropdown displays its provider icon and connection name.

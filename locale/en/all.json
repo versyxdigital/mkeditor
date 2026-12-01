@@ -209,7 +209,7 @@
     "web_storage_error": "Could not access browser storage. Check this site's storage permissions and available space, then try again.",
     "web_busy": "Cloud storage is open in another tab. Close that tab, then reload this one.",
     "web_lock_unavailable": "This browser does not support the storage locking needed for safe cloud editing.",
-    "web_intro": "Connect Google Drive or Dropbox. Reconnect after closing or refreshing the tab; your accounts and drafts are remembered.",
+    "web_intro": "Connect {{providers}}. Reconnect after closing or refreshing the tab; your accounts and drafts are remembered.",
     "web_unavailable": "Cloud storage requires HTTPS and available browser storage.",
     "web_config_unavailable": "This website has not configured browser sign-in for this provider.",
     "created_duplicate": "Created {{name}}. Another item in this folder has the same name; both were kept.",

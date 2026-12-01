@@ -3,7 +3,7 @@
   "web_storage_error": "Auf den Browser-Speicher konnte nicht zugegriffen werden. Prüfe die Speicherberechtigungen dieser Website und den verfügbaren Speicherplatz und versuche es erneut.",
   "web_busy": "Cloud-Speicher ist in einem anderen Tab geöffnet. Schließe ihn und lade diesen Tab neu.",
   "web_lock_unavailable": "Dieser Browser unterstützt die für sicheres Cloud-Bearbeiten erforderliche Speichersperre nicht.",
-  "web_intro": "Verbinde Google Drive oder Dropbox. Nach dem Schließen oder Neuladen des Tabs musst du dich erneut verbinden; deine Konten und Entwürfe bleiben gespeichert.",
+  "web_intro": "Verbinde {{providers}}. Nach dem Schließen oder Neuladen des Tabs musst du dich erneut verbinden; deine Konten und Entwürfe bleiben gespeichert.",
   "web_unavailable": "Cloud-Speicher erfordert HTTPS und verfügbaren Browser-Speicher.",
   "web_config_unavailable": "Diese Website hat die Browser-Anmeldung für diesen Anbieter nicht eingerichtet.",
   "created_duplicate": "{{name}} wurde erstellt. Ein weiterer Eintrag in diesem Ordner hat denselben Namen; beide wurden beibehalten.",

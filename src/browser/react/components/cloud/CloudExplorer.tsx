@@ -118,21 +118,23 @@ export const WorkspacePicker: React.FC = () => {
             </span>
           </SelectItem>
         ))}
-        <SelectItem
-          value="connect-google-drive"
-          disabled={
-            !manager ||
-            !state.secureStorage ||
-            !state.googleDriveAvailable ||
-            state.busy.includes('settings')
-          }
-          className="mt-1 border-t border-subtle text-xs"
-        >
-          <span className="flex items-center gap-2">
-            <CloudLogo provider="google-drive" />
-            {t('cloud:connect')}
-          </span>
-        </SelectItem>
+        {state.googleDriveEnabled !== false && (
+          <SelectItem
+            value="connect-google-drive"
+            disabled={
+              !manager ||
+              !state.secureStorage ||
+              !state.googleDriveAvailable ||
+              state.busy.includes('settings')
+            }
+            className="mt-1 border-t border-subtle text-xs"
+          >
+            <span className="flex items-center gap-2">
+              <CloudLogo provider="google-drive" />
+              {t('cloud:connect')}
+            </span>
+          </SelectItem>
+        )}
         <SelectItem
           value="connect-dropbox"
           disabled={

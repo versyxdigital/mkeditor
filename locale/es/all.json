@@ -209,7 +209,7 @@
     "web_storage_error": "No se pudo acceder al almacenamiento del navegador. Comprueba los permisos de almacenamiento de este sitio y el espacio disponible e inténtalo de nuevo.",
     "web_busy": "El almacenamiento en la nube está abierto en otra pestaña. Ciérrala y recarga esta.",
     "web_lock_unavailable": "Este navegador no admite el bloqueo de almacenamiento necesario para editar en la nube con seguridad.",
-    "web_intro": "Conecta Google Drive o Dropbox. Vuelve a conectarte tras cerrar o recargar la pestaña; tus cuentas y borradores se conservan.",
+    "web_intro": "Conecta {{providers}}. Vuelve a conectarte tras cerrar o recargar la pestaña; tus cuentas y borradores se conservan.",
     "web_unavailable": "El almacenamiento en la nube requiere HTTPS y almacenamiento disponible en el navegador.",
     "web_config_unavailable": "Este sitio web no ha configurado el inicio de sesión en el navegador para este proveedor.",
     "created_duplicate": "Se creó {{name}}. Otro elemento de esta carpeta tiene el mismo nombre; se conservaron ambos.",

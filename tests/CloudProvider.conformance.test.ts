@@ -1,4 +1,8 @@
 /** @jest-environment node */
+
+jest.mock('../src/app/shared/features', () => ({
+  featureFlags: { googleDrive: true },
+}));
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';

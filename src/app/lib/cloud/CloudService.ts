@@ -18,11 +18,13 @@ export class CloudService extends CloudServiceBase {
     registration: Readonly<DriveRegistration> | null = googleDriveRegistration,
     recovery?: CloudRecoveryStore,
     additional: {
+      googleDriveEnabled?: boolean;
       dropbox?: CloudProvider;
       dropboxRegistration?: CloudRegistration | null;
     } = {},
   ) {
     super(store, openBrowser, push, drive, registration, recovery, {
+      googleDriveEnabled: additional.googleDriveEnabled,
       dropbox: additional.dropbox ?? new Dropbox(),
       dropboxRegistration:
         additional.dropboxRegistration === undefined

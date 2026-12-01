@@ -50,6 +50,7 @@ jobs:
       - name: Build deployable web editor with fixture registration
         run: npm run build-web
         env:
+          MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true'
           MKEDITOR_WEB_GOOGLE_CLIENT_ID: fixture-web.apps.googleusercontent.com
           MKEDITOR_WEB_DROPBOX_APP_KEY: fixture-web-dropbox
           MKEDITOR_REQUIRE_WEB_CLOUD: 'true'

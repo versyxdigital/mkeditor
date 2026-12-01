@@ -4,6 +4,7 @@ import { execSync } from 'child_process';
 import { fileURLToPath, pathToFileURL } from 'url';
 import registration from './google-drive-registration.cjs';
 import dropbox from './dropbox-registration.cjs';
+import features from './feature-flags.cjs';
 
 export const __filename = fileURLToPath(import.meta.url);
 export const __dirname = path.resolve(path.dirname(__filename), '..');
@@ -25,6 +26,7 @@ export function execTask(command) {
 
 export function compileApp() {
   execTask('npx tsc -p src/app/tsconfig.json');
+  features.writeFeatureFlags();
   const configured = registration.writeGoogleDriveRegistration();
   const dropboxConfigured = dropbox.writeDropboxRegistration();
   console.log(

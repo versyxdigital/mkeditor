@@ -32,12 +32,20 @@ export const CloudConnections: React.FC = () => {
   const [clientId, setClientId] = React.useState('');
   const [clientValue, setClientValue] = React.useState('');
   const [advanced, setAdvanced] = React.useState(false);
-  const [provider, setProvider] =
+  const [selectedProvider, setProvider] =
     React.useState<CloudProviderId>('google-drive');
+  const googleDriveEnabled = state.googleDriveEnabled !== false;
+  const provider = googleDriveEnabled ? selectedProvider : 'dropbox';
   return (
     <div className="space-y-5">
       <div className="space-y-2 text-sm text-muted-foreground">
-        <p>{t(web ? 'cloud:web_intro' : 'cloud:storage_intro')}</p>
+        <p>
+          {t(web ? 'cloud:web_intro' : 'cloud:storage_intro', {
+            providers: googleDriveEnabled
+              ? 'Google Drive / Dropbox'
+              : 'Dropbox',
+          })}
+        </p>
       </div>
       {!state.secureStorage && (
         <p role="status" className="text-sm text-destructive">
@@ -61,49 +69,51 @@ export const CloudConnections: React.FC = () => {
           )}
         </p>
       )}
-      <section
-        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-card p-4"
-        aria-label="Google Drive"
-      >
-        <h3 className="flex items-center gap-2 font-medium">
-          <GoogleDriveLogo className="h-5 w-5" />
-          Google Drive
-        </h3>
-        <Button
-          type="button"
-          variant="outline"
-          className="border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f5f6f8] hover:text-[#1f1f1f]"
-          disabled={
-            !manager ||
-            !state.secureStorage ||
-            !state.googleDriveAvailable ||
-            state.busy.includes('settings')
-          }
-          onClick={() =>
-            void manager?.run({
-              action: 'add',
-              name: 'Google Drive',
-              authorize: true,
-            })
-          }
+      {googleDriveEnabled && (
+        <section
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-card p-4"
+          aria-label="Google Drive"
         >
-          <GoogleLogo />
-          {t(
-            state.connections.some((entry) => entry.provider !== 'dropbox')
-              ? 'cloud:add_account'
-              : 'cloud:connect',
-          )}
-        </Button>
-        {!state.googleDriveAvailable && (
-          <p className="w-full text-sm text-muted-foreground" role="status">
+          <h3 className="flex items-center gap-2 font-medium">
+            <GoogleDriveLogo className="h-5 w-5" />
+            Google Drive
+          </h3>
+          <Button
+            type="button"
+            variant="outline"
+            className="border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f5f6f8] hover:text-[#1f1f1f]"
+            disabled={
+              !manager ||
+              !state.secureStorage ||
+              !state.googleDriveAvailable ||
+              state.busy.includes('settings')
+            }
+            onClick={() =>
+              void manager?.run({
+                action: 'add',
+                name: 'Google Drive',
+                authorize: true,
+              })
+            }
+          >
+            <GoogleLogo />
             {t(
-              web
-                ? 'cloud:web_config_unavailable'
-                : 'cloud:default_unavailable',
+              state.connections.some((entry) => entry.provider !== 'dropbox')
+                ? 'cloud:add_account'
+                : 'cloud:connect',
             )}
-          </p>
-        )}
-      </section>
+          </Button>
+          {!state.googleDriveAvailable && (
+            <p className="w-full text-sm text-muted-foreground" role="status">
+              {t(
+                web
+                  ? 'cloud:web_config_unavailable'
+                  : 'cloud:default_unavailable',
+              )}
+            </p>
+          )}
+        </section>
+      )}
       <section
         className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-card p-4"
         aria-label="Dropbox"
@@ -197,7 +207,9 @@ export const CloudConnections: React.FC = () => {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="google-drive">Google Drive</SelectItem>
+                {googleDriveEnabled && (
+                  <SelectItem value="google-drive">Google Drive</SelectItem>
+                )}
                 <SelectItem value="dropbox">Dropbox</SelectItem>
               </SelectContent>
             </Select>

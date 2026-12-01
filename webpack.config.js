@@ -1,5 +1,6 @@
 const path = require('path');
 const { DefinePlugin } = require('webpack');
+const { featureFlags } = require('./scripts/feature-flags.cjs');
 const {
   webCloudRegistration,
 } = require('./scripts/web-cloud-registration.cjs');
@@ -86,6 +87,7 @@ module.exports = {
   },
   plugins: [
     new DefinePlugin({
+      __MKEDITOR_FEATURE_FLAGS__: JSON.stringify(featureFlags()),
       __MKEDITOR_WEB_CLOUD_CONFIG__: JSON.stringify(webCloudRegistration()),
     }),
     new MonacoWebpackPlugin({

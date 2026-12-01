@@ -18,6 +18,7 @@ import type {
   DriveItem,
 } from '../../interfaces/Cloud';
 import { CloudError } from './CloudError';
+import { featureFlags } from '../../shared/features';
 import type { CloudPersistence } from './CloudStore';
 import type {
   CloudRecoveryPersistence,
@@ -215,10 +216,18 @@ export class CloudServiceBase {
     private readonly registration: Readonly<CloudRegistration> | null,
     protected readonly recovery: CloudRecoveryPersistence | undefined,
     private readonly additional: {
+      googleDriveEnabled?: boolean;
       dropbox: CloudProvider;
       dropboxRegistration: CloudRegistration | null;
     },
   ) {}
+
+  protected providerEnabled(provider: CloudConnection['provider']): boolean {
+    return (
+      provider === 'dropbox' ||
+      (this.additional.googleDriveEnabled ?? featureFlags.googleDrive)
+    );
+  }
 
   private adapter(entry: CloudConnection): CloudProvider {
     return entry.provider === 'dropbox' ? this.additional.dropbox : this.drive;
@@ -316,6 +325,7 @@ export class CloudServiceBase {
       .filter(
         ([id, op]) =>
           this.restoredOperations.has(id) &&
+          this.providerEnabled(op.provider) &&
           !acknowledged.includes(id) &&
           !op.notApplied,
       )
@@ -332,16 +342,20 @@ export class CloudServiceBase {
       ...(recoveryError ? { recoveryError: true } : {}),
       ...(pendingOperations.length ? { pendingOperations } : {}),
       secureStorage: await this.store.available(),
-      googleDriveAvailable: this.registration !== null,
+      googleDriveEnabled: this.providerEnabled('google-drive'),
+      googleDriveAvailable:
+        this.providerEnabled('google-drive') && this.registration !== null,
       dropboxAvailable: this.additional.dropboxRegistration !== null,
       revision: this.revision,
-      connections: this.data().map(({ credential, ...entry }) => ({
-        ...entry,
-        status:
-          !credential && entry.status === 'connected'
-            ? 'disconnected'
-            : entry.status,
-      })),
+      connections: this.data()
+        .filter((entry) => this.providerEnabled(entry.provider))
+        .map(({ credential, ...entry }) => ({
+          ...entry,
+          status:
+            !credential && entry.status === 'connected'
+              ? 'disconnected'
+              : entry.status,
+        })),
     };
   }
 
@@ -396,6 +410,15 @@ export class CloudServiceBase {
     connectionId?: string;
   }> {
     if (command.action === 'state') return {};
+    const requestedProvider =
+      command.action === 'add'
+        ? command.provider
+        : 'connectionId' in command &&
+            !['disconnect', 'remove', 'rename'].includes(command.action)
+          ? this.find(command.connectionId).provider
+          : 'dropbox';
+    if (!this.providerEnabled(requestedProvider))
+      throw new CloudError('configuration');
     if (command.action === 'discardDocument') {
       if (!this.recovery) throw new CloudError('storage');
       await this.recovery.discardDocument(command.document);

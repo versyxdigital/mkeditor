@@ -120,6 +120,67 @@ test('storage selector lives after the toolbar menu, outside Explorer, and switc
   act(() => manager.dispose());
 });
 
+test.each(['desktop', 'web'] as const)(
+  '%s hides disabled Drive entry points while retaining Dropbox',
+  async (mode) => {
+    const { manager, managers, push, state, bridge, listeners } = setup();
+    const disabledState = {
+      ...state,
+      connections: [],
+      googleDriveEnabled: false,
+      googleDriveAvailable: false,
+      dropboxAvailable: true,
+    };
+    push(disabledState);
+    renderWithProviders(
+      <>
+        <Navbar />
+        <CloudConnections />
+      </>,
+      { managers: { ...managers, mode } },
+    );
+    const request = bridge.send.mock.calls.find(
+      ([channel]) => channel === 'to:cloud:request',
+    )![1];
+    await act(async () => {
+      listeners.get('from:cloud:result')!({
+        requestId: request.requestId,
+        ok: true,
+        state: disabledState,
+      } as never);
+    });
+    const user = userEvent.setup();
+    expect(screen.queryByText('Google Drive')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'cloud:dropbox.connect' }),
+    ).toBeEnabled();
+    const picker = screen.getByRole('combobox', { name: 'cloud:workspace' });
+    picker.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(
+      screen.queryByRole('option', { name: 'cloud:connect' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'cloud:dropbox.connect' }),
+    ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    if (mode === 'desktop') {
+      await user.click(screen.getByRole('button', { name: 'cloud:advanced' }));
+      const provider = screen.getByRole('combobox', { name: 'cloud:provider' });
+      expect(provider).toHaveTextContent('Dropbox');
+      provider.focus();
+      await user.keyboard('{ArrowDown}');
+      expect(
+        screen.queryByRole('option', { name: 'Google Drive' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('option', { name: 'Dropbox' }),
+      ).toBeInTheDocument();
+    }
+    act(() => manager.dispose());
+  },
+);
+
 test('Dropbox sign-in uses its provider and public registration', async () => {
   const { manager, managers, push, state } = setup();
   push({ ...state, revision: 2, dropboxAvailable: true });

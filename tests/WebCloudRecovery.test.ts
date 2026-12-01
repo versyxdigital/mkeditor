@@ -1,4 +1,8 @@
 /** @jest-environment node */
+
+jest.mock('../src/app/shared/features', () => ({
+  featureFlags: { googleDrive: true },
+}));
 import type { SessionPayload } from '../src/app/interfaces/Session';
 import type { RemoteDocument } from '../src/app/interfaces/Cloud';
 import type { CloudCommand } from '../src/app/interfaces/Cloud';

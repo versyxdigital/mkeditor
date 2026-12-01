@@ -134,6 +134,7 @@ export class WebCloudService extends CloudServiceBase {
   constructor(
     push: (state: CloudState) => void,
     options: {
+      googleDriveEnabled?: boolean;
       config?: WebCloudConfig;
       auth?: WebCloudAuthorization;
       storage?: Storage;
@@ -154,6 +155,7 @@ export class WebCloudService extends CloudServiceBase {
         : null,
       recovery,
       {
+        googleDriveEnabled: options.googleDriveEnabled,
         dropbox: new WebDropbox(auth),
         dropboxRegistration: auth.configured('dropbox')
           ? auth.registration('dropbox')
@@ -168,7 +170,12 @@ export class WebCloudService extends CloudServiceBase {
     globalThis.window?.addEventListener('pagehide', this.pageHide);
     void this.ownership.ready
       .then(() => {
-        if (this.ownership.owned && !this.closing) return auth.prepare();
+        if (
+          this.ownership.owned &&
+          !this.closing &&
+          this.providerEnabled('google-drive')
+        )
+          return auth.prepare();
       })
       .catch(() => {});
   }
@@ -180,7 +187,10 @@ export class WebCloudService extends CloudServiceBase {
         revision: 0,
         connections: [],
         secureStorage: false,
-        googleDriveAvailable: this.auth.configured('google-drive'),
+        googleDriveEnabled: this.providerEnabled('google-drive'),
+        googleDriveAvailable:
+          this.providerEnabled('google-drive') &&
+          this.auth.configured('google-drive'),
         dropboxAvailable: this.auth.configured('dropbox'),
         browserAccess: this.ownership.available ? 'busy' : 'unavailable',
       };
@@ -226,7 +236,8 @@ export class WebCloudService extends CloudServiceBase {
                   .find((entry) => entry.id === command.connectionId)
                   ?.provider ?? 'google-drive')
               : undefined;
-        if (provider) release = this.auth.reserveAuthorization(provider);
+        if (provider && this.providerEnabled(provider))
+          release = this.auth.reserveAuthorization(provider);
       }
       await this.ownership.ready;
       if (!this.ownership.owned) {
