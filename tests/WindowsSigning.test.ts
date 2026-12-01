@@ -14,7 +14,7 @@ import {
   waitFor,
   signingPolicy,
 } from '../scripts/signpath/session.cjs';
-import { verifyFinalMetadata } from '../scripts/signpath/run.cjs';
+import { verifyFinalMetadata, verifyStage } from '../scripts/signpath/run.cjs';
 
 const version = '5.2.0';
 const policy = 'test-signing';
@@ -29,6 +29,31 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+test('a blocked verification process times out without publishing a successful result', async () => {
+  const execute = (
+    _file: string,
+    _args: string[],
+    options: { timeout: number },
+  ) => {
+    execFileSync(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      timeout: options.timeout,
+      stdio: 'ignore',
+    });
+  };
+  expect(() =>
+    verifyStage(root, 'application', { execute, timeout: 50 }),
+  ).toThrow('Signature verification timed out for application');
+  expect(await readJSON(join(root, 'application/verified.json'))).toBeNull();
+});
+
+test('verification rejects unknown stages before launching PowerShell', () => {
+  const execute = jest.fn();
+  expect(() => verifyStage(root, 'other', { execute })).toThrow(
+    'Unknown signing stage',
+  );
+  expect(execute).not.toHaveBeenCalled();
 });
 
 test.each(['application', 'uninstaller', 'installer'] as const)(

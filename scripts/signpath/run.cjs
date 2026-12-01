@@ -195,10 +195,53 @@ async function stop(root) {
   }
 }
 
-module.exports = { verifyFinalMetadata };
+function verifyStage(
+  root,
+  stage,
+  { execute = execFileSync, timeout = 180_000 } = {},
+) {
+  if (!stages.includes(stage)) throw new Error('Unknown signing stage.');
+  try {
+    execute(
+      'pwsh',
+      [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-File',
+        path.join(__dirname, 'verify.ps1'),
+        '-Stage',
+        stage,
+      ],
+      {
+        cwd: repository,
+        stdio: 'inherit',
+        windowsHide: true,
+        timeout,
+        env: { ...process.env, MKEDITOR_SIGNPATH_DIR: root },
+      },
+    );
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT')
+      throw new Error(
+        `Signature verification timed out for ${stage}; inspect its last progress message.`,
+        { cause: error },
+      );
+    throw error;
+  }
+}
+
+module.exports = { verifyFinalMetadata, verifyStage };
 
 if (require.main === module) {
-  const commands = { start, worker, wait: waitStage, finish, stop };
+  const commands = {
+    start,
+    worker,
+    wait: waitStage,
+    verify: verifyStage,
+    finish,
+    stop,
+  };
   Promise.resolve()
     .then(async () => {
       const command = commands[process.argv[2]];

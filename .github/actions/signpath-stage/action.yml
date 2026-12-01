@@ -49,4 +49,4 @@ runs:
       env:
         SIGNING_STAGE: ${{ inputs.stage }}
         MKEDITOR_SIGNPATH_POLICY: ${{ inputs.signing-policy }}
-      run: ./scripts/signpath/verify.ps1 -Stage $env:SIGNING_STAGE
+      run: node scripts/signpath/run.cjs verify $env:SIGNING_STAGE

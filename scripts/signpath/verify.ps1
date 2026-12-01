@@ -22,6 +22,7 @@ if ($request.stage -ne $Stage -or [IO.Path]::GetFileName($request.fileName) -ne 
   throw 'Unexpected signing request.'
 }
 $signedFile = Join-Path (Join-Path $stageDirectory 'signed') $request.fileName
+Write-Host "[$Stage] Checking the downloaded Authenticode signature."
 $signature = Get-AuthenticodeSignature -LiteralPath $signedFile
 if (-not $signature.SignerCertificate) { throw 'The returned file has no signing certificate.' }
 $certificate = $signature.SignerCertificate
@@ -41,16 +42,26 @@ try {
     if ($certificate.Subject -ne $certificate.Issuer) {
       throw 'The test certificate is not self-signed; configure its test CA explicitly.'
     }
-    $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+      throw 'Test certificate verification requires administrator access on the hosted runner.'
+    }
+    # CurrentUser\Root can display an interactive security confirmation. Hosted
+    # Windows runners are administrators; LocalMachine\Root avoids that dialog.
+    Write-Host "[$Stage] Temporarily trusting the self-signed test certificate on the disposable runner."
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
     $store.Open([Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
     if ($store.Certificates.Find('FindByThumbprint', $certificate.Thumbprint, $false).Count -eq 0) {
       $store.Add($certificate)
       $added = $true
     }
+    Write-Host "[$Stage] Rechecking the signature with temporary test trust."
     $signature = Get-AuthenticodeSignature -LiteralPath $signedFile
   }
   if ($signature.Status -ne 'Valid') { throw "Authenticode verification failed: $($signature.Status)." }
   if (-not $signature.TimeStamperCertificate) { throw 'The signature has no timestamp.' }
+  Write-Host "[$Stage] Signature and timestamp verified."
   $report = @{
     policy = $policy
     stage = $Stage
@@ -63,6 +74,7 @@ try {
   $temporary = Join-Path $stageDirectory 'verified.json.tmp'
   $report | ConvertTo-Json | Set-Content -LiteralPath $temporary -Encoding utf8NoBOM
   Move-Item -LiteralPath $temporary -Destination (Join-Path $stageDirectory 'verified.json')
+  Write-Host "[$Stage] Verification report published; packaging can resume."
 } finally {
   if ($store) {
     if ($added) { $store.Remove($certificate) }
