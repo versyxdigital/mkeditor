@@ -9,6 +9,35 @@ import type {
 } from '../interfaces/Session';
 import { logger } from '../util';
 import { WebCloudService } from './cloud/WebCloudService';
+import { CloudError } from '../../app/lib/cloud/CloudError';
+
+/** Error messages, stacks and custom names may contain document or credential data. */
+function sessionSaveErrorDetails(error: unknown) {
+  if (error instanceof CloudError)
+    return { name: 'CloudError', code: error.code };
+  if (error instanceof Error || error instanceof DOMException) {
+    const safeNames = [
+      'Error',
+      'TypeError',
+      'RangeError',
+      'SyntaxError',
+      'QuotaExceededError',
+      'SecurityError',
+      'InvalidStateError',
+      'NotAllowedError',
+      'AbortError',
+      'DataCloneError',
+    ];
+    return {
+      name: safeNames.includes(error.name)
+        ? error.name
+        : error instanceof DOMException
+          ? 'DOMException'
+          : 'Error',
+    };
+  }
+  return { name: 'UnknownError' };
+}
 
 /**
  * Clamp a paste-image extension to a known image format.
@@ -323,12 +352,16 @@ export class WebFileBridge implements ContextBridgeAPI {
     const tabs = payload.tabs.filter(
       (tab) => !tab.remote && !isRemotePath(tab.path),
     );
+    let stage: 'local-checkpoint' | 'cloud-checkpoint' | 'local-session' =
+      'local-checkpoint';
     try {
       // Synchronous browser checkpoints also complete during beforeunload.
       // Credentials are held separately in memory and never enter this record.
       const checkpointTabs = payload.tabs.filter(
         (tab) => !isRemotePath(tab.path) || Boolean(tab.remote),
       );
+      const previousCheckpointId = this.localCheckpointId();
+      stage = 'cloud-checkpoint';
       if (
         !this.cloud.saveSessionSync(
           {
@@ -340,10 +373,11 @@ export class WebFileBridge implements ContextBridgeAPI {
               ? payload.activeFile
               : (checkpointTabs[0]?.path ?? null),
           },
-          this.localCheckpointId(),
+          previousCheckpointId,
         )
       )
         return true;
+      stage = 'local-session';
       localStorage.setItem(
         LS_KEY_SESSION,
         JSON.stringify({
@@ -358,8 +392,11 @@ export class WebFileBridge implements ContextBridgeAPI {
         }),
       );
       return true;
-    } catch {
-      logger?.error('WebFileBridge.persistSession', 'Storage failed');
+    } catch (error) {
+      logger?.error('WebFileBridge.persistSession', {
+        stage,
+        ...sessionSaveErrorDetails(error),
+      });
       return false;
     }
   }

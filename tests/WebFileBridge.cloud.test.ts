@@ -5,6 +5,9 @@ import type {
 } from '../src/browser/interfaces/Session';
 import { remoteDocumentPath } from '../src/app/interfaces/Cloud';
 import { WebCloudRecoveryStore } from '../src/browser/core/cloud/WebCloudRecoveryStore';
+import { CloudError } from '../src/app/lib/cloud/CloudError';
+import { WebCloudService } from '../src/browser/core/cloud/WebCloudService';
+import { logger } from '../src/browser/util';
 
 jest.mock('../src/browser/core/HTMLExporter', () => ({
   HTMLExporter: { webExport: jest.fn(), pdfWebExport: jest.fn() },
@@ -139,6 +142,129 @@ test('a failed local commit recovers the newer full cloud checkpoint and its loc
     'remote draft',
   );
 });
+
+test('logs cloud checkpoint codes without logging exception details or drafts', async () => {
+  const { bridge } = await openBridge();
+  const saved = payload('untitled-1', 'private draft');
+  const error = Object.assign(new CloudError('cancelled'), {
+    name: 'private-token',
+    message: 'private-token private-provider-response',
+    stack: 'private-token private-provider-response',
+  });
+  const log = jest.spyOn(logger, 'error').mockImplementation(() => {});
+  jest
+    .spyOn(WebCloudService.prototype, 'saveSessionSync')
+    .mockImplementationOnce(() => {
+      throw error;
+    });
+  const acknowledged = jest.fn();
+  bridge.receive('from:session:saved', acknowledged);
+  bridge.send('to:session:save', saved);
+  expect(acknowledged).toHaveBeenCalledWith({ ok: false });
+  expect(log).toHaveBeenCalledWith('WebFileBridge.persistSession', {
+    stage: 'cloud-checkpoint',
+    name: 'CloudError',
+    code: 'cancelled',
+  });
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-/);
+  expect(JSON.stringify(log.mock.calls)).not.toContain('private draft');
+  expect(localStorage.getItem('mkeditor-session')).toBeNull();
+});
+
+test.each([
+  {
+    key: 'mkeditor-session',
+    method: 'getItem' as const,
+    stage: 'local-checkpoint',
+    name: 'SecurityError',
+  },
+  {
+    key: 'mkeditor-cloud-recovery',
+    method: 'setItem' as const,
+    stage: 'cloud-checkpoint',
+    name: 'QuotaExceededError',
+  },
+  {
+    key: 'mkeditor-session',
+    method: 'setItem' as const,
+    stage: 'local-session',
+    name: 'QuotaExceededError',
+  },
+  {
+    key: 'mkeditor-session',
+    method: 'setItem' as const,
+    stage: 'local-session',
+    name: 'SecurityError',
+  },
+])(
+  'identifies a $stage failure caused by $name without exposing contents',
+  async ({ key, method, stage, name }) => {
+    const { bridge } = await openBridge();
+    bridge.send('to:session:save', payload('untitled-1', 'previous draft'));
+    const previous = localStorage.getItem('mkeditor-session');
+    const log = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const failure = new DOMException(
+      'private-token private-provider-response',
+      name,
+    );
+    const original = Storage.prototype[method];
+    const storage = jest
+      .spyOn(Storage.prototype, method)
+      .mockImplementation(function (
+        this: Storage,
+        itemKey: string,
+        value?: string,
+      ) {
+        if (itemKey === key) throw failure;
+        return original.call(this, itemKey, value!);
+      });
+    const acknowledged = jest.fn();
+    bridge.receive('from:session:saved', acknowledged);
+    bridge.send('to:session:save', payload('untitled-1', 'private draft'));
+    expect(acknowledged).toHaveBeenCalledWith({ ok: false });
+    expect(log).toHaveBeenCalledWith('WebFileBridge.persistSession', {
+      stage,
+      name: stage === 'cloud-checkpoint' ? 'CloudError' : name,
+      ...(stage === 'cloud-checkpoint' ? { code: 'storage' } : {}),
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/private/);
+    storage.mockRestore();
+    expect(localStorage.getItem('mkeditor-session')).toBe(previous);
+  },
+);
+
+test.each([
+  Object.assign(new Error('private message'), {
+    name: 'private-token',
+    stack: 'private stack',
+  }),
+  {
+    name: 'private-token',
+    code: 'private-token',
+    body: 'private-provider-response',
+  },
+  'private-token',
+])(
+  'redacts unexpected exceptions while preserving failed-save acknowledgements (%#)',
+  async (failure) => {
+    const { bridge } = await openBridge();
+    const log = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    jest
+      .spyOn(WebCloudService.prototype, 'saveSessionSync')
+      .mockImplementationOnce(() => {
+        throw failure;
+      });
+    const acknowledged = jest.fn();
+    bridge.receive('from:session:saved', acknowledged);
+    bridge.send('to:session:save', payload('untitled-1', 'private draft'));
+    expect(acknowledged).toHaveBeenCalledWith({ ok: false });
+    expect(log).toHaveBeenCalledWith('WebFileBridge.persistSession', {
+      stage: 'cloud-checkpoint',
+      name: failure instanceof Error ? 'Error' : 'UnknownError',
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/private/);
+  },
+);
 
 test('an independent local checkpoint replaces stale local tabs without dropping the recovered cloud draft', async () => {
   const owner = await openBridge();
