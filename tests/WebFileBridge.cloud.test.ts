@@ -171,3 +171,46 @@ test('an independent local checkpoint replaces stale local tabs without dropping
     'remote draft',
   );
 });
+
+test.each([true, false])(
+  'clears sessions without randomUUID and prevents stale saves with cloud ownership: %p',
+  async (owned) => {
+    grantOwnership = owned;
+    const { bridge } = await openBridge();
+    const saved = payload('untitled-1', 'draft', owned);
+    bridge.send('to:session:save', saved);
+    expect(localStorage.getItem('mkeditor-session')).not.toBeNull();
+    const uuid = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+    Object.defineProperty(crypto, 'randomUUID', {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const cleared = jest.fn();
+      bridge.receive('from:session:cleared', cleared);
+      const notification = new Promise<unknown>((resolve) => {
+        bridge.receive('from:notification:display', resolve);
+      });
+      bridge.send('to:session:clear', null);
+      expect(await notification).toEqual({
+        status: 'success',
+        key: 'notifications:session_cleared',
+      });
+      expect(cleared).toHaveBeenCalledWith({
+        token: expect.stringMatching(/^clear-.+/),
+      });
+      expect(localStorage.getItem('mkeditor-session')).toBeNull();
+      expect(
+        new WebCloudRecoveryStore(localStorage).loadSync().session,
+      ).toBeUndefined();
+      bridge.send('to:session:save', saved);
+      expect(localStorage.getItem('mkeditor-session')).toBeNull();
+      bridge.dispose();
+      const next = await openBridge();
+      expect(next.restored.session).toBeNull();
+    } finally {
+      if (uuid) Object.defineProperty(crypto, 'randomUUID', uuid);
+      else Reflect.deleteProperty(crypto, 'randomUUID');
+    }
+  },
+);

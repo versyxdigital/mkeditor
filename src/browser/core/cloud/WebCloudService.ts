@@ -358,7 +358,7 @@ export class WebCloudService extends CloudServiceBase {
 
   async clearSession(): Promise<string> {
     await this.ownership.ready;
-    const token = `clear-${crypto.randomUUID()}`;
+    const token = `clear-${newCheckpointId()}`;
     if (!this.ownership.owned) {
       if (this.recovery.hasRecord()) throw new CloudError('storage');
       this.clearToken = token;
