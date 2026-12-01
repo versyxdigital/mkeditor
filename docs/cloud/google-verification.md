@@ -1,5 +1,7 @@
 # Publishing MKEditor's Google consent screen
 
+For the desktop and browser implementation on `v5.2.0`, use the [Google OAuth production approval action plan](google-oauth-production-action-plan.md). It maps Google's 25 November 2026 verification email to the current code, published policy and remaining actions. The guide below includes earlier desktop setup and recording history.
+
 Use the Google Cloud project that owns MKEditor's bundled **Desktop app** OAuth client. This is a maintainer task performed once for the application. Users subsequently authorize their own accounts; they do not register Google apps. Publishing the project and receiving verification are separate steps.
 
 ## Prepare the public information

@@ -69,9 +69,9 @@ Now that the React migration is in.
 
 ---
 
-## 5. Web Cloud Support _(planned)_
+## 5. Web Cloud Support _(v5.2.0)_
 
-Target **v5.1.0 or a later minor release**. Bring Google Drive and Dropbox to the web editor with browser authorization, suitable token/draft storage and verified save safety. Scope and acceptance criteria are in the [cloud provider roadmap](cloud/cloud-provider-roadmap.md).
+Implemented, fixture-tested and live-verified in Chromium on loopback for v5.2.0. Google Drive and Dropbox reuse the desktop cloud Explorer, document identities, conditional-save checks and recovery journal through browser authorization and storage adapters. Browser credentials remain in memory; drafts remain in browser storage. Scope and acceptance criteria are in the [cloud provider roadmap](cloud/cloud-provider-roadmap.md), with deployment instructions and verification results in [Web cloud support](cloud/web-cloud.md).
 
 ---
 

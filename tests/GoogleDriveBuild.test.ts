@@ -33,7 +33,12 @@ test('local registration reaches the main-process build and excludes unrelated f
     local,
     JSON.stringify({ ...registration, accessToken: 'ignore' }),
   );
-  expect(writeGoogleDriveRegistration({ root, env: {} })).toBe(true);
+  expect(
+    writeGoogleDriveRegistration({
+      root,
+      env: { MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true' },
+    }),
+  ).toBe(true);
   const built = JSON.parse(readFileSync(output, 'utf8'));
   expect(built).toEqual(registration);
   expect(driveRegistrationSchema.safeParse(built).success).toBe(true);
@@ -45,6 +50,7 @@ test('CI environment overrides local values without modifying the local registra
     writeGoogleDriveRegistration({
       root,
       env: {
+        MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true',
         MKEDITOR_GOOGLE_CLIENT_ID: 'ci-fixture.apps.googleusercontent.com',
         MKEDITOR_GOOGLE_CLIENT_SECRET: 'ci-fixture-value',
         MKEDITOR_REQUIRE_GOOGLE_DRIVE: 'true',
@@ -60,16 +66,27 @@ test('CI environment overrides local values without modifying the local registra
 
 test('unconfigured contributor builds disable shared sign-in and clear stale build values', () => {
   writeFileSync(local, JSON.stringify(registration));
-  writeGoogleDriveRegistration({ root, env: {} });
+  writeGoogleDriveRegistration({
+    root,
+    env: { MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true' },
+  });
   rmSync(local);
-  expect(writeGoogleDriveRegistration({ root, env: {} })).toBe(false);
+  expect(
+    writeGoogleDriveRegistration({
+      root,
+      env: { MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true' },
+    }),
+  ).toBe(false);
   const built = JSON.parse(readFileSync(output, 'utf8'));
   expect(built).toEqual({ clientId: '', clientValue: '' });
   expect(driveRegistrationSchema.safeParse(built).success).toBe(false);
   expect(() =>
     writeGoogleDriveRegistration({
       root,
-      env: { MKEDITOR_REQUIRE_GOOGLE_DRIVE: 'true' },
+      env: {
+        MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true',
+        MKEDITOR_REQUIRE_GOOGLE_DRIVE: 'true',
+      },
     }),
   ).toThrow('required for release builds');
 });
@@ -79,7 +96,10 @@ test('incomplete environment values fail instead of falling back to local creden
   expect(() =>
     writeGoogleDriveRegistration({
       root,
-      env: { MKEDITOR_GOOGLE_CLIENT_ID: registration.clientId },
+      env: {
+        MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true',
+        MKEDITOR_GOOGLE_CLIENT_ID: registration.clientId,
+      },
     }),
   ).toThrow('provide both');
 });
@@ -88,6 +108,33 @@ test.each(['{broken', 'null', '{"clientId":"invalid","clientValue":"value"}'])(
   'malformed local registration fails the build without exposing its contents',
   (contents) => {
     writeFileSync(local, contents);
-    expect(() => writeGoogleDriveRegistration({ root, env: {} })).toThrow();
+    expect(() =>
+      writeGoogleDriveRegistration({
+        root,
+        env: { MKEDITOR_ENABLE_GOOGLE_DRIVE: 'true' },
+      }),
+    ).toThrow();
   },
 );
+
+test('disabled builds omit credentials and ignore local registration without deleting it', () => {
+  writeFileSync(local, '{malformed-registration-kept-for-later');
+  mkdirSync(join(root, 'dist/app/config'), { recursive: true });
+  writeFileSync(output, JSON.stringify(registration));
+  expect(
+    writeGoogleDriveRegistration({
+      root,
+      env: {
+        MKEDITOR_REQUIRE_GOOGLE_DRIVE: 'true',
+        MKEDITOR_GOOGLE_CLIENT_ID: registration.clientId,
+      },
+    }),
+  ).toBe(false);
+  expect(JSON.parse(readFileSync(output, 'utf8'))).toEqual({
+    clientId: '',
+    clientValue: '',
+  });
+  expect(readFileSync(local, 'utf8')).toBe(
+    '{malformed-registration-kept-for-later',
+  );
+});

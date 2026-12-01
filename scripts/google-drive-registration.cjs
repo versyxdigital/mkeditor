@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { z } = require('zod');
+const { featureFlags } = require('./feature-flags.cjs');
 
 const registrationSchema = z.object({
   clientId: z
@@ -16,12 +17,16 @@ function writeGoogleDriveRegistration({
   env = process.env,
 } = {}) {
   let registration = null;
-  if (env.MKEDITOR_GOOGLE_CLIENT_ID || env.MKEDITOR_GOOGLE_CLIENT_SECRET) {
+  const enabled = featureFlags(env).googleDrive;
+  if (
+    enabled &&
+    (env.MKEDITOR_GOOGLE_CLIENT_ID || env.MKEDITOR_GOOGLE_CLIENT_SECRET)
+  ) {
     registration = {
       clientId: env.MKEDITOR_GOOGLE_CLIENT_ID,
       clientValue: env.MKEDITOR_GOOGLE_CLIENT_SECRET,
     };
-  } else {
+  } else if (enabled) {
     try {
       registration = JSON.parse(
         fs.readFileSync(
@@ -46,7 +51,7 @@ function writeGoogleDriveRegistration({
       );
     }
     output = parsed.data;
-  } else if (env.MKEDITOR_REQUIRE_GOOGLE_DRIVE === 'true') {
+  } else if (enabled && env.MKEDITOR_REQUIRE_GOOGLE_DRIVE === 'true') {
     throw new Error(
       'Google Drive registration is required for release builds.',
     );

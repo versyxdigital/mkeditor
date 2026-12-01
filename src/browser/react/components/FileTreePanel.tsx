@@ -1,6 +1,7 @@
 import * as React from 'react';
+import { remapLocalPath } from '../../../app/shared/remapLocalPath';
 
-import type { TreeNode } from '../../core/FileTreeManager';
+import { isPathWithinTree, type TreeNode } from '../../core/FileTreeManager';
 import type { WebFileBridge } from '../../core/WebFileBridge';
 import {
   getContextMenuItems,
@@ -45,7 +46,7 @@ import {
  */
 export const FileTreePanel: React.FC = () => {
   const { mode, fileTreeManager, fileManager, bridgeManager } = useManagers();
-  const { nodes, treeRoot } = useFileTree();
+  const { nodes, treeRoot, pathRenames } = useFileTree();
   const { activeFile } = useFiles();
   const { openModal } = useModals();
   const { sidebarOpen, setSidebarOpen, toggleSidebar } = useUIState();
@@ -154,6 +155,21 @@ export const FileTreePanel: React.FC = () => {
   const [expandedPaths, setExpandedPaths] = React.useState<Set<string>>(
     () => new Set(),
   );
+  React.useEffect(() => {
+    if (!pathRenames) return;
+    setExpandedPaths(
+      (previous) =>
+        new Set(
+          [...previous].map((path) => {
+            for (const change of pathRenames) {
+              if (isPathWithinTree(path, change.oldPath))
+                path = remapLocalPath(path, change.oldPath, change.newPath);
+            }
+            return path;
+          }),
+        ),
+    );
+  }, [pathRenames]);
   const [contextNode, setContextNode] = React.useState<TreeNode | null>(null);
 
   /**
@@ -195,14 +211,13 @@ export const FileTreePanel: React.FC = () => {
     (node: TreeNode) => {
       setExpandedPaths((prev) => {
         const next = new Set(prev);
-        if (next.has(node.path)) next.delete(node.path);
+        // A shallow refresh after a move can retain expansion intent while
+        // dropping loaded children. The first click must reopen that row.
+        if (next.has(node.path) && node.loaded) next.delete(node.path);
         else next.add(node.path);
         return next;
       });
-      // requestLoad is idempotent (guards on `loaded`, `hasChildren` and
-      // the in-flight ref), so calling it on every toggle is safe and
-      // avoids the React-batching trap where a setState updater's side
-      // effects don't run synchronously with the surrounding code.
+      // Keep bridge side effects outside the React state updater.
       requestLoad(node);
     },
     [requestLoad],

@@ -121,7 +121,9 @@
     "provider_disabled": "사용 안 함",
     "ollama_context_label": "컨텍스트 창 (토큰)",
     "ollama_context_default": "Ollama 기본값",
-    "ollama_context_help": "대화 기록, 도구 정의, 파일 내용이 포함됩니다. 문서 작업에는 32,768을 사용해 보세요. 창이 클수록 메모리가 더 필요하며 모델의 한도를 지켜야 합니다. 이후 메시지에 적용됩니다."
+    "ollama_context_help": "대화 기록, 도구 정의, 파일 내용이 포함됩니다. 문서 작업에는 32,768을 사용해 보세요. 창이 클수록 메모리가 더 필요하며 모델의 한도를 지켜야 합니다. 이후 메시지에 적용됩니다.",
+    "auto_open_files_label": "AI가 만든 파일 열기",
+    "auto_open_files_help": "새로 만든 파일을 편집기 탭에서 자동으로 엽니다."
   },
   "assistant-tools": {
     "confirm_title": "{{toolName}} 허용?",
@@ -203,6 +205,13 @@
     "callback_return": "이 탭을 닫고 MKEditor로 돌아갈 수 있습니다."
   },
   "cloud": {
+    "dropbox_move_unavailable": "원본 파일이 변경될 수 있어 Dropbox 파일 이동을 사용할 수 없습니다.",
+    "web_storage_error": "브라우저 저장소에 접근할 수 없습니다. 이 사이트의 저장소 권한과 사용 가능한 공간을 확인한 후 다시 시도하세요.",
+    "web_busy": "다른 탭에서 클라우드 저장소를 사용 중입니다. 해당 탭을 닫고 이 탭을 새로고침하세요.",
+    "web_lock_unavailable": "이 브라우저는 안전한 클라우드 편집에 필요한 저장소 잠금을 지원하지 않습니다.",
+    "web_intro": "{{providers}}를 연결하세요. 탭을 닫거나 새로고침한 후에는 다시 연결해야 하지만 계정과 초안은 유지됩니다.",
+    "web_unavailable": "클라우드 저장소에는 HTTPS와 사용 가능한 브라우저 저장 공간이 필요합니다.",
+    "web_config_unavailable": "이 웹사이트는 이 서비스의 브라우저 로그인을 설정하지 않았습니다.",
     "created_duplicate": "{{name}}을(를) 만들었습니다. 이 폴더에 같은 이름의 항목이 있어 둘 다 유지했습니다.",
     "connections": "연결",
     "intro": "Google Drive에 연결하여 Markdown 파일을 찾아 열 수 있습니다.",
@@ -348,7 +357,11 @@
       "tab_label": "{{connection}}의 {{name}}(Dropbox)",
       "recovered_draft": "로컬 초안을 복구했습니다. 저장하기 전에 Dropbox를 확인하세요.",
       "checking_recovery": "복구된 문서를 Dropbox와 확인 중…"
-    }
+    },
+    "web_reconnect": "{{provider}}에 다시 연결",
+    "web_reconnect_status": "다시 연결 필요",
+    "web_reconnect_help": "계정이 저장되어 있습니다. 파일을 탐색하려면 다시 연결하세요.",
+    "web_reconnect_document": "이 문서를 확인하려면 {{provider}}에 다시 연결하세요. 로컬 사본은 유지됩니다."
   },
   "menus-alerts": {
     "primary": "기본",
@@ -632,7 +645,11 @@
     "move_into_self_refused": "폴더를 자신 안으로 이동할 수 없습니다",
     "move_same_source": "이미 해당 위치에 있습니다",
     "move_collision": "같은 이름의 파일 또는 폴더가 이미 있습니다",
-    "move_parent_missing": "대상 폴더가 존재하지 않습니다"
+    "move_parent_missing": "대상 폴더가 존재하지 않습니다",
+    "external_draft_name": "{{name}} (복구됨)",
+    "external_files_recovered": "디스크에서 파일이 삭제되거나 교체되었습니다. 텍스트는 저장하지 않은 탭에 보관됩니다.",
+    "external_file_missing_save": "원본 파일이 없거나 교체되었습니다. 텍스트는 계속 열려 있습니다. 다른 이름으로 저장을 사용해 사본을 저장하세요.",
+    "filesystem_watch_limit": "일부 폴더가 자동 새로 고침 한도를 초과했습니다. 작업 공간을 다시 열어 새로 고침하세요."
   },
   "sidebar": {
     "explorer": "탐색기",
@@ -669,6 +686,8 @@
     "export_pdf_tooltip": "PDF 파일로 내보내기",
     "export_to_prefix": "다음으로 내보내기 ",
     "export_html_label": "HTML",
-    "export_pdf_label": "PDF"
+    "export_pdf_label": "PDF",
+    "hide_editor": "편집기 숨기기",
+    "show_editor": "편집기 표시"
   }
 }

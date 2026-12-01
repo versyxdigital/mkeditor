@@ -121,7 +121,9 @@
     "provider_disabled": "Deaktiviert",
     "ollama_context_label": "Kontextfenster (Tokens)",
     "ollama_context_default": "Ollama-Standard",
-    "ollama_context_help": "Enthält Chatverlauf, Werkzeugdefinitionen und Dateiinhalte. Für Dokumente 32.768 versuchen. Größere Fenster benötigen mehr Speicher; die Modellgrenze beachten. Gilt für künftige Nachrichten."
+    "ollama_context_help": "Enthält Chatverlauf, Werkzeugdefinitionen und Dateiinhalte. Für Dokumente 32.768 versuchen. Größere Fenster benötigen mehr Speicher; die Modellgrenze beachten. Gilt für künftige Nachrichten.",
+    "auto_open_files_label": "Von der KI erstellte Dateien öffnen",
+    "auto_open_files_help": "Neu erstellte Dateien automatisch in einem Editor-Tab öffnen."
   },
   "assistant-tools": {
     "confirm_title": "{{toolName}} erlauben?",
@@ -203,6 +205,13 @@
     "callback_return": "Sie können diesen Tab schließen und zu MKEditor zurückkehren."
   },
   "cloud": {
+    "dropbox_move_unavailable": "Dropbox-Dateien können nicht verschoben werden, da sich die Quelldatei ändern könnte.",
+    "web_storage_error": "Auf den Browser-Speicher konnte nicht zugegriffen werden. Prüfe die Speicherberechtigungen dieser Website und den verfügbaren Speicherplatz und versuche es erneut.",
+    "web_busy": "Cloud-Speicher ist in einem anderen Tab geöffnet. Schließe ihn und lade diesen Tab neu.",
+    "web_lock_unavailable": "Dieser Browser unterstützt die für sicheres Cloud-Bearbeiten erforderliche Speichersperre nicht.",
+    "web_intro": "Verbinde {{providers}}. Nach dem Schließen oder Neuladen des Tabs musst du dich erneut verbinden; deine Konten und Entwürfe bleiben gespeichert.",
+    "web_unavailable": "Cloud-Speicher erfordert HTTPS und verfügbaren Browser-Speicher.",
+    "web_config_unavailable": "Diese Website hat die Browser-Anmeldung für diesen Anbieter nicht eingerichtet.",
     "created_duplicate": "{{name}} wurde erstellt. Ein weiterer Eintrag in diesem Ordner hat denselben Namen; beide wurden beibehalten.",
     "connections": "Verbindungen",
     "intro": "Google Drive verbinden, um Markdown-Dateien zu öffnen.",
@@ -348,7 +357,11 @@
       "tab_label": "{{name}} in {{connection}} (Dropbox)",
       "recovered_draft": "Lokaler Entwurf wiederhergestellt. Vor dem Speichern Dropbox prüfen.",
       "checking_recovery": "Wiederhergestelltes Dokument wird mit Dropbox geprüft…"
-    }
+    },
+    "web_reconnect": "Erneut mit {{provider}} verbinden",
+    "web_reconnect_status": "Erneute Verbindung nötig",
+    "web_reconnect_help": "Dein Konto ist gespeichert. Verbinde dich erneut, um deine Dateien zu durchsuchen.",
+    "web_reconnect_document": "Verbinde dich erneut mit {{provider}}, um dieses Dokument zu prüfen. Deine lokale Kopie bleibt erhalten."
   },
   "menus-alerts": {
     "primary": "Primär",
@@ -632,7 +645,11 @@
     "move_into_self_refused": "Ein Ordner kann nicht in sich selbst verschoben werden",
     "move_same_source": "Bereits an diesem Ort",
     "move_collision": "Eine Datei oder ein Ordner mit diesem Namen existiert bereits",
-    "move_parent_missing": "Zielordner existiert nicht"
+    "move_parent_missing": "Zielordner existiert nicht",
+    "external_draft_name": "{{name}} (wiederhergestellt)",
+    "external_files_recovered": "Dateien wurden auf dem Datenträger entfernt oder ersetzt. Ihr Text bleibt in ungespeicherten Tabs erhalten.",
+    "external_file_missing_save": "Die ursprüngliche Datei fehlt oder wurde ersetzt. Ihr Text ist noch geöffnet. Speichern Sie eine Kopie mit „Speichern unter“.",
+    "filesystem_watch_limit": "Einige Ordner überschreiten das Limit für automatische Aktualisierungen. Öffnen Sie den Arbeitsbereich erneut, um sie zu aktualisieren."
   },
   "sidebar": {
     "explorer": "Explorer",
@@ -669,6 +686,8 @@
     "export_pdf_tooltip": "Als PDF-Datei exportieren",
     "export_to_prefix": "Exportieren als ",
     "export_html_label": "HTML",
-    "export_pdf_label": "PDF"
+    "export_pdf_label": "PDF",
+    "hide_editor": "Editor ausblenden",
+    "show_editor": "Editor anzeigen"
   }
 }

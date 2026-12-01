@@ -1,5 +1,7 @@
 # Google Drive in MKEditor
 
+Google Drive is disabled by default in current builds while production approval is on hold. Dropbox remains available. Maintainers can enable Drive with `MKEDITOR_ENABLE_GOOGLE_DRIVE=true` for all affected build commands; see [build configuration](../../CONTRIBUTING.md#google-drive-build-configuration). Disabling it preserves saved credentials and recovery data. The workflows below apply to enabled builds.
+
 Experimental desktop integration: connect, browse and open Markdown documents, with optional saving and creation in My Drive. Authentication, browsing and writes have deterministic fixture coverage. The write protocol passed a live disposable-file test, and a Windows walkthrough now records real Google consent, browsing, saving and creation. Remaining live failure/recovery and platform checks are listed below. See the [decision record](drive-decisions.md) and [implementation report](implementation-report.md).
 
 ## Connect your account
