@@ -1,30 +1,50 @@
-# Windows release signing
+# Windows signing with SignPath
 
-Recommendation checked 29 November 2026: apply to [SignPath Foundation](https://signpath.org/apply) first. MKEditor is a maintained, released MIT project, so it is a plausible candidate for its free open-source programme. Acceptance and the artifact-signing policy need confirmation, including treatment of bundled Electron binaries.
+SignPath Foundation approved MKEditor's OSS organization on 1 December 2026. The application and installer artifact configurations are configured, and GitHub holds the CI submitter token as the repository Actions secret `SIGNPATH_API_TOKEN`.
 
-The certificate publisher would be **SignPath Foundation**, rather than Versyx Digital. The programme requires MFA, assigned signing roles, approval of signing requests, and a published code-signing policy with attribution. These are application requirements, not changes already made to MKEditor's releases. See the [programme conditions](https://signpath.org/terms).
+| Setting                             | Value                                  |
+| ----------------------------------- | -------------------------------------- |
+| Organization ID                     | `adb3da88-3c4a-4ed8-bc07-edaceab3ff3f` |
+| Project slug                        | `mkeditor`                             |
+| Application configuration           | `mkeditor-windows-application`         |
+| Installer/uninstaller configuration | `mkeditor-windows-installer`           |
+| Development signing policy          | `test-signing`                         |
+| Production signing policy           | `release-signing`                      |
 
-For an individual publishing from the UK under a trading name, Microsoft's Artifact Signing Public Trust service is currently unavailable: individual applicants must be in the US or Canada. UK organizations can apply. See [Microsoft's eligibility requirements](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart#prerequisites). If SignPath is unsuitable or an independently verified publisher identity is required, obtain a quote for an individual code-signing certificate with cloud/HSM signing and explicit GitHub Actions support. Confirm UK individual eligibility, displayed publisher name, and total certificate plus signing-service costs before purchasing.
+The token's CI user needs Submitter permission on `test-signing` for development builds and on `release-signing` for production builds. It does not need administrator privileges. The project is linked to GitHub.com as its trusted build system. See [SignPath's GitHub integration](https://docs.signpath.io/trusted-build-systems/github).
 
-## Fit with MKEditor's release process
+## Run the first test
 
-One paid fallback to quote is [SSL.com's Individual Validation certificate](https://www.ssl.com/products/software-integrity/code-signing/iv/) with [eSigner](https://www.ssl.com/guide/esigner-pricing-for-code-signing/). Its published one-year certificate price is $129, plus $180/year for the entry annual cloud-signing plan: $309/year before tax at the prices checked above. That plan includes 240 signatures per year; packaging can consume several signatures per release. Individual validation displays the verified personal name. Confirm UK eligibility and the complete quote with the provider before ordering.
+Review and push the signing setup on `develop`. The [Windows test signing workflow](../.github/workflows/signpath-test.yml) runs on every push to `develop`, including merges from feature branches. This allows its first run before the workflow exists on the default branch. Once available there, **Actions → Windows test signing → Run workflow** also permits `develop`, `main`, and version branches such as `v5.3.0` or `v6.0.0`. No version tag is needed.
 
-The existing [release workflow](../.github/workflows/release.yml) uses a Windows GitHub-hosted runner to package an NSIS installer with electron-builder 26, then publishes a draft GitHub release. electron-updater consumes its `latest.yml` metadata. Keep these distribution and update paths.
+All jobs run on GitHub-hosted runners. The workflow checks formatting, lint and tests, then compiles the application. SignPath may request approval in its dashboard according to the configured test policy. Three signing requests are made, one per executable. Failed signing or verification stops packaging. The job uploads a short-lived `mkeditor-windows-TEST-SIGNED` artifact and diagnostics; it does not create a GitHub release or publish files to an existing release.
 
-After the signing account and artifact policy are approved:
+## Branch and release flow
 
-1. Add the provider's signing integration to the Windows packaging process. Sign and timestamp the application executable before packaging, and the NSIS installer/uninstaller at the correct packaging stages. SignPath has an [official GitHub Actions integration](https://github.com/SignPath/github-action-submit-signing-request); the exact requests and electron-builder hooks depend on the approved artifact policy.
-2. Permit signing only for trusted release commits, with signing approval and credentials restricted to the release environment. Pin the signing action to a reviewed commit. Fail the release if a required signature cannot be produced.
-3. Generate update hashes and blockmaps from the final signed installer. Signing an already published installer changes its bytes and invalidates existing update metadata. Configure updater signature verification against the actual certificate publisher, then test an upgrade from the previous release.
-4. Verify the packaged executable and installer signatures, certificate chains and timestamps on Windows before uploading the final artifacts to the draft release. Exercise installation, update and uninstall on a clean Windows machine.
+Feature branches merge into `develop`, where test signing produces internal installers. Merging `develop` into `main` triggers the existing [release workflow](../.github/workflows/release.yml). Its Windows build now uses `release-signing` for all three stages and requires signatures that Windows already trusts. Release signing is rejected outside `main`, and no test policy or unsigned fallback is allowed. Linux and web builds retain their existing packaging.
 
-No certificate, signing credential, signing hook or signing service has been configured yet. macOS signing and notarization remain separate work.
+Before merging into `main`, the release certificate must be issued, the `release-signing` policy must be valid, and the CI user must have Submitter permission on it. Complete the hosted development test first. If production signing or verification fails, the dependent draft-release job cannot run. The existing version-tag check still prevents rebuilding a version already tagged.
 
-## SmartScreen and the Store
+The release job downloads only artifacts named `installer-*` and `web-editor`. SignPath's unsigned inputs and diagnostic artifacts are excluded, so they cannot overwrite the signed installer or appear as release assets. The signed installer, its blockmap and its matching update metadata are uploaded together. Only the final release job has permission to write repository releases.
 
-Authenticode establishes publisher identity and detects changes to signed files. It does not guarantee that a new download immediately avoids SmartScreen warnings. Microsoft says EV certificates stopped providing an immediate reputation bypass in 2024; paying for EV solely for that purpose is unnecessary. See [Microsoft's signing comparison](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).
+## Packaging stages
 
-Microsoft signs Store-distributed MSIX packages, but adopting that route would change MKEditor's packaging and update channel. Submitting the existing EXE installer to the Store still requires the publisher to sign it.
+1. Electron-builder edits the application resources and calls the custom signing hook for `MKEditor.exe`.
+2. The hook stages that single file at the root of an Actions artifact and waits. The workflow uploads it, submits it to SignPath with the application configuration, retrieves the signed file, and verifies its signature and timestamp before the hook replaces the original.
+3. Electron-builder creates its NSIS uninstaller. The same exchange signs `mkeditor-setup-<version>.__uninstaller.exe` using the installer configuration before it is embedded in the installer.
+4. Electron-builder assembles and signs `mkeditor-setup-<version>.exe` using the installer configuration. It then generates update hashes and the blockmap from those final bytes.
+5. The final check requires all three stages, the same certificate across them, unchanged signed executables, the matching updater publisher, and matching SHA-512 hashes in `latest.yml`.
 
-Windows signing does not replace Google's OAuth verification or a required CASA assessment. Drive remains controlled separately by the [build-time feature flag](../CONTRIBUTING.md#google-drive-build-configuration).
+The [isolated builder configuration](../scripts/signpath/electron-builder.cjs) preserves the normal NSIS and GitHub updater settings. After application signing, it records the verified certificate's subject in `app-update.yml` before packaging. The local `npm run make-installer` command retains its existing behavior and does not use this CI signing handoff. Redistributed upstream executables such as Electron's elevation helper are excluded from this project's signing requests.
+
+The [packaging worker](../scripts/signpath/run.cjs) runs in the background on the Windows runner so the official SignPath action can execute between packaging stages. It receives no SignPath API token. Local files coordinate the exchanges; each request is version- and path-bound, and the hook rejects changed inputs or signed files that no longer match their verification report. Timeouts and cleanup stop an unfinished worker.
+
+## Test certificate verification
+
+The test policy normally uses a self-signed certificate. For `test-signing` only, the [verification script](../scripts/signpath/verify.ps1) temporarily adds that public certificate to the disposable runner's **Current User** trusted-root store, verifies Authenticode and the timestamp, then removes it in `finally`. For `release-signing`, it never adds certificates and requires existing Windows trust. It requires a GitHub-hosted runner and does not modify trust on a developer's PC or inside the installer. The requested policy must match the packaging session and all three verification reports; later stages must also use the same certificate as the application stage. A test certificate issued by a private CA needs its test trust chain configured explicitly rather than weakening verification. See [SignPath's test-certificate guidance](https://signpath.io/knowledge-base/test-certificates).
+
+Test-signed output is for internal verification. Production readiness still requires the issued release certificate, the first real hosted signing run, and the code-signing policy and Foundation attribution required by [the programme](https://signpath.org/terms). Do not change the test policy into a production fallback. Windows signing remains independent of Google's OAuth/CASA requirements.
+
+## Local checks and remaining verification
+
+`tests/WindowsSigning.test.ts` exercises the packaging handoff, original-file preservation on failure, cancellation, timeouts, final installer hashes and publisher binding using local fixtures. It does not contact SignPath. The builder configuration can be validated against the installed electron-builder schema. Actual remote signing and Windows certificate verification must be confirmed by the hosted workflow after the changes are pushed; the repository secret cannot be read from this local checkout.

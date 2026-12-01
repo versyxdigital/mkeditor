@@ -1,0 +1,98 @@
+name: Windows test signing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: signpath-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.repository == 'versyxdigital/mkeditor' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/v'))
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      MKEDITOR_ENABLE_GOOGLE_DRIVE: 'false'
+      MKEDITOR_SIGNPATH_POLICY: test-signing
+      MKEDITOR_SIGNPATH_DIR: ${{ github.workspace }}\out\signpath
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Check required secret
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
+            throw 'Configure the repository secret SIGNPATH_API_TOKEN.'
+          }
+      - run: npm ci
+      - run: npm run prettier-check
+      - run: npm run lint
+      - run: npm test -- --runInBand
+      - name: Build application
+        run: npm run build-all
+        env:
+          MKEDITOR_DROPBOX_APP_KEY: ${{ secrets.MKEDITOR_DROPBOX_APP_KEY }}
+          MKEDITOR_REQUIRE_DROPBOX: 'true'
+      - name: Start NSIS packaging
+        run: node scripts/signpath/run.cjs start
+      - name: Sign application
+        uses: ./.github/actions/signpath-stage
+        with:
+          stage: application
+          configuration: mkeditor-windows-application
+          signing-policy: test-signing
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Sign uninstaller
+        uses: ./.github/actions/signpath-stage
+        with:
+          stage: uninstaller
+          configuration: mkeditor-windows-installer
+          signing-policy: test-signing
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Sign installer
+        uses: ./.github/actions/signpath-stage
+        with:
+          stage: installer
+          configuration: mkeditor-windows-installer
+          signing-policy: test-signing
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Check finished package and update hashes
+        run: node scripts/signpath/run.cjs finish
+      - name: Upload internal test installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkeditor-windows-TEST-SIGNED
+          path: |
+            out/signpath/build/mkeditor-setup-*.exe
+            out/signpath/build/mkeditor-setup-*.exe.blockmap
+            out/signpath/build/latest.yml
+            out/signpath/verification.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stop any remaining packaging process
+        if: always()
+        run: node scripts/signpath/run.cjs stop
+      - name: Upload signing diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-test-diagnostics
+          path: |
+            out/signpath/packaging.log
+            out/signpath/result.json
+            out/signpath/*/verified.json
+            out/signpath/verification.json
+          if-no-files-found: ignore
+          retention-days: 7
