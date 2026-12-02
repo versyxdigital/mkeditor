@@ -25,6 +25,7 @@ import LineNumber from '../extensions/renderer/LineNumber';
 import LinkTarget from '../extensions/renderer/LinkTarget';
 import ImageStyle from '../extensions/renderer/ImageStyle';
 import TableStyle from '../extensions/renderer/TableStyle';
+import TaskList from '../extensions/renderer/TaskList';
 import AssistantFormatting, {
   assistantFeatureRules,
 } from '../extensions/renderer/AssistantFormatting';
@@ -243,6 +244,7 @@ Markdown.use(LineNumber);
 Markdown.use(LinkTarget);
 Markdown.use(ImageStyle);
 Markdown.use(TableStyle);
+Markdown.use(TaskList);
 Markdown.use(MarkdownItKatex);
 Markdown.use(AssistantFormatting);
 
@@ -253,8 +255,8 @@ Markdown.use(AssistantFormatting);
  * duration of the call.
  *
  * Why share the instance: the bundle-weight + extension-state cost
- * of a second markdown-it is non-trivial (highlight.js + KaTeX +
- * five plugins). The preview's `html: true` is fine for user-typed
+ * of a second markdown-it is non-trivial (highlight.js, KaTeX and
+ * other plugins). The preview's `html: true` is fine for user-typed
  * content but unsafe for model output — the model could emit
  * `<script>` tags or other XSS vectors. We flip the option
  * synchronously around `render(...)` so any concurrent (impossible

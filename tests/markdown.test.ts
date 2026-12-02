@@ -3,6 +3,82 @@ import {
   renderAssistantMarkdown,
 } from '../src/browser/core/Markdown';
 
+describe.each([
+  ['local documents', Markdown.render.bind(Markdown)],
+  ['remote documents', renderAssistantMarkdown],
+] as const)('Markdown task lists in %s', (_mode, render) => {
+  it('renders native checkboxes with checked state, task names and scroll metadata', () => {
+    const source = [
+      '- [ ] Pending',
+      '- [x] **Done** with `code` and "quotes"',
+      '- [X] [See notes](https://example.com)',
+      '- Ordinary item',
+      '',
+      '[x]: https://example.com/reference',
+    ].join('\n');
+    const doc = new DOMParser().parseFromString(render(source), 'text/html');
+    const boxes = [...doc.querySelectorAll<HTMLInputElement>('input')];
+    expect(boxes.map((box) => [box.type, box.checked, box.disabled])).toEqual([
+      ['checkbox', false, true],
+      ['checkbox', true, true],
+      ['checkbox', true, true],
+    ]);
+    expect(boxes.map((box) => box.getAttribute('aria-label'))).toEqual([
+      'Pending',
+      'Done with code and "quotes"',
+      'See notes',
+    ]);
+    const task = doc.querySelector('li.task-list-item[data-line-start="2"]');
+    expect(task?.querySelector('strong')?.textContent).toBe('Done');
+    expect(task?.textContent?.trim()).toBe('Done with code and "quotes"');
+    expect(doc.querySelector('li a')?.getAttribute('href')).toBe(
+      'https://example.com',
+    );
+    expect(
+      doc.querySelector('li:last-child')?.classList.contains('task-list-item'),
+    ).toBe(false);
+  });
+
+  it('supports nested tasks in loose ordered lists', () => {
+    const source = '3. [ ] Parent\n\n   More detail.\n\n   - [X] Child';
+    const doc = new DOMParser().parseFromString(render(source), 'text/html');
+    const parent = doc.querySelector('ol[start="3"] > li.task-list-item');
+    expect(parent?.querySelector<HTMLInputElement>('p > input')?.checked).toBe(
+      false,
+    );
+    expect(parent?.querySelector('p:nth-of-type(2)')?.textContent).toBe(
+      'More detail.',
+    );
+    expect(
+      parent?.querySelector<HTMLInputElement>('ul > li.task-list-item input')
+        ?.checked,
+    ).toBe(true);
+  });
+
+  it('leaves literal markers in prose, code, escaped text and links', () => {
+    const source = [
+      '[ ] In a paragraph',
+      '',
+      '- After other text [x]',
+      '- \\[x] Escaped',
+      '- `[x]` Inline code',
+      '- [x](https://example.com)',
+      '- [x]No separating space',
+      '',
+      '```markdown',
+      '- [x] Fenced code',
+      '```',
+    ].join('\n');
+    const doc = new DOMParser().parseFromString(render(source), 'text/html');
+    expect(doc.querySelector('input, .task-list-item')).toBeNull();
+    expect(doc.querySelector('p')?.textContent).toBe('[ ] In a paragraph');
+    expect(doc.querySelector('li a')?.textContent).toBe('x');
+    expect(doc.querySelector('pre code')?.textContent).toContain(
+      '- [x] Fenced code',
+    );
+  });
+});
+
 describe('document Markdown', () => {
   it('renders Setext headings with the same heading elements and scroll metadata as ATX headings', () => {
     const source = 'Title\n=====\n\nSubtitle\n-----\n\n# ATX title\n\n---';

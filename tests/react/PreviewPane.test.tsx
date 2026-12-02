@@ -40,6 +40,7 @@ describe('<PreviewPane>', () => {
     const { Markdown } = require('../../src/browser/core/Markdown');
     (Markdown.render as jest.Mock).mockReturnValueOnce(
       '<h1>Safe heading</h1><details><summary>Details</summary>Text</details>' +
+        '<ul><li class="task-list-item"><input type="checkbox" disabled checked aria-label="Task"> Task</li></ul>' +
         '<img src="missing.png" onerror="window.compromised=true">' +
         '<a href="javascript:alert(1)">Unsafe</a>' +
         '<svg onload="alert(1)"><circle r="1" /></svg>' +
@@ -59,6 +60,10 @@ describe('<PreviewPane>', () => {
     expect(container.querySelector('details summary')).toHaveTextContent(
       'Details',
     );
+    const checkbox = container.querySelector('li > input');
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).toHaveAccessibleName('Task');
     expect(container.querySelector('img')).not.toHaveAttribute('onerror');
     expect(container.querySelector('a')).not.toHaveAttribute('href');
     expect(container.querySelector('svg')).not.toHaveAttribute('onload');

@@ -20,6 +20,30 @@ afterEach(() => {
 
 describe('standalone document export', () => {
   it.each([true, false])(
+    'preserves native task checkboxes in exported HTML (styles=%s)',
+    async (withStyles) => {
+      const content = `<div id="preview-content">${Markdown.render('- [ ] Pending\n- [x] Done')}</div>`;
+      const html = await HTMLExporter.prepareHTML(content, {
+        ...exportSettings,
+        withStyles,
+      });
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const [pending, done] = doc.querySelectorAll<HTMLInputElement>(
+        'li > input[type="checkbox"]',
+      );
+      expect(pending.disabled).toBe(true);
+      expect(pending.checked).toBe(false);
+      expect(done.disabled).toBe(true);
+      expect(done.checked).toBe(true);
+      expect(done.getAttribute('aria-label')).toBe('Done');
+      expect(doc.querySelector('[data-line-start]')).toBeNull();
+      expect(done.closest('li')?.classList.contains('task-list-item')).toBe(
+        withStyles,
+      );
+    },
+  );
+
+  it.each([true, false])(
     'preserves Setext headings, paragraph joining and Go code in exports (styles=%s)',
     (withStyles) => {
       const source =

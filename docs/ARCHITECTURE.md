@@ -695,7 +695,8 @@ The defaults live in [AppSettings.settings](../src/app/lib/AppSettings.ts:31) (m
 | 3     | [LinkTarget](../src/browser/extensions/renderer/LinkTarget.ts) | Adds `target="_blank"` to all `<a>`.                                                                                                                                      |
 | 4     | [ImageStyle](../src/browser/extensions/renderer/ImageStyle.ts) | Adds `img-fluid` to `<img>`.                                                                                                                                              |
 | 5     | [TableStyle](../src/browser/extensions/renderer/TableStyle.ts) | Adds `table table-sm table-bordered table-striped` to `<table>`.                                                                                                          |
-| 6     | `@vscode/markdown-it-katex`                                    | LaTeX math, both inline (`$…$`) and block (`$$…$$`).                                                                                                                      |
+| 6     | [TaskList](../src/browser/extensions/renderer/TaskList.ts)     | Renders Markdown task markers as disabled HTML checkboxes in document and assistant output.                                                                               |
+| 7     | `@vscode/markdown-it-katex`                                    | LaTeX math, both inline (`$…$`) and block (`$$…$$`).                                                                                                                      |
 | —     | `hljs.highlight` callback                                      | Highlight.js for fenced code blocks (languages registered eagerly).                                                                                                       |
 
 Custom extension protocol is described in [src/browser/extensions/README.md](../src/browser/extensions/README.md).

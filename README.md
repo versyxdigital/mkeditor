@@ -13,7 +13,7 @@ Download for desktop or use it directly through your [browser](https://versyx.di
 
 <p>
     <img src="https://versyxdigital.github.io/mkeditor/assets/screenshots/editor-dark.webp" alt="MKEditor dark mode" width="45%" style="display:inline-block; margin-right:10px;" />
-    <img src="https://versyxdigital.github.io/mkeditor/assets/img/editor-light.webp" alt="MKEditor light mode" width="45%" style="display:inline-block;" />
+    <img src="https://versyxdigital.github.io/mkeditor/assets/screenshots/editor-light.webp" alt="MKEditor light mode" width="45%" style="display:inline-block;" />
 </p>
 
 ## Contents
@@ -23,6 +23,7 @@ Download for desktop or use it directly through your [browser](https://versyx.di
   - [Format code](#format-code)
   - [Draw diagrams](#draw-diagrams)
   - [Write math](#write-math)
+  - [Write task lists](#write-task-lists)
   - [Preview documents as you type](#preview-documents-as-you-type)
   - [Customize to your preference](#customize-to-your-preference)
   - [Export to HTML & PDF](#export-to-html--pdf)
@@ -70,6 +71,11 @@ flowchart LR
 ```
 ````
 
+```mermaid
+flowchart LR
+  Draft --> Review --> Publish
+```
+
 Flowcharts, sequence diagrams and Mermaid's other diagram types use the same renderer as AI responses. Invalid or unfinished diagrams stay visible as code while you edit.
 
 ## Write math
@@ -81,6 +87,15 @@ $\sqrt{3x-1}+(1+x)^2$
 $\sqrt{3x-1}+(1+x)^2$
 
 MKEditor comes with full support for writing expressions with LaTeX!
+
+## Write task lists
+
+Start a list item with `[ ]` for an unchecked task or `[x]` for a checked task. The live preview and HTML and PDF exports show checkboxes. Edit the Markdown to change a task's state.
+
+```markdown
+- [ ] Review the draft
+- [x] Write the outline
+```
 
 ## Preview documents as you type
 

@@ -114,7 +114,6 @@ const AssistantFormatting = (md: MarkdownIt) => {
     const prefix =
       typeof state.env.docId === 'string' ? state.env.docId : 'assistant';
     const headings = new Map<string, number>();
-    const lists: typeof state.tokens = [];
     for (let i = 0; i < state.tokens.length; i++) {
       const token = state.tokens[i];
       if (token.type === 'heading_open') {
@@ -130,37 +129,6 @@ const AssistantFormatting = (md: MarkdownIt) => {
         headings.set(base, count);
         token.attrSet('id', `${prefix}-${base}${count > 1 ? `-${count}` : ''}`);
         token.attrSet('tabindex', '-1');
-      }
-      if (
-        token.type === 'bullet_list_open' ||
-        token.type === 'ordered_list_open'
-      )
-        lists.push(token);
-      if (
-        token.type === 'bullet_list_close' ||
-        token.type === 'ordered_list_close'
-      )
-        lists.pop();
-      if (token.type === 'list_item_open') {
-        const inline = state.tokens[i + 2];
-        const first =
-          inline?.type === 'inline' ? inline.children?.[0] : undefined;
-        const task =
-          first?.type === 'text' ? /^\[([ xX])\]\s+/.exec(first.content) : null;
-        if (task && first && inline.children) {
-          token.attrJoin('class', 'task-list-item');
-          lists.at(-1)?.attrJoin('class', 'contains-task-list');
-          first.content = first.content.slice(task[0].length);
-          const label = inline.children
-            .filter((child) =>
-              ['text', 'code_inline', 'image'].includes(child.type),
-            )
-            .map((child) => child.content)
-            .join('');
-          const checkbox = new state.Token('html_inline', '', 0);
-          checkbox.content = `<input type="checkbox" aria-label="${md.utils.escapeHtml(label)}" disabled${task[1] !== ' ' ? ' checked' : ''}> `;
-          inline.children.unshift(checkbox);
-        }
       }
       if (token.type === 'blockquote_open') {
         const inline = state.tokens[i + 2];

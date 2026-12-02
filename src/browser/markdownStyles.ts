@@ -111,16 +111,19 @@ export const markdownStylesheet = `
 #preview-content li + li { margin-top: 0.25em; }
 #preview-content li > p  { margin-top: 16px; }
 
-/* Task list rows (markdown-it stamps an <input type=checkbox> at the
- * start of the li). Drop the bullet so the checkbox sits cleanly at
- * the start of the row. */
-#preview-content li.task-list-item,
-#preview-content li:has(> input[type='checkbox']) {
+/* Keep task text and nested lists aligned with regular list items. */
+#preview-content li.task-list-item { list-style: none; }
+#preview-content .task-list-item > input[type='checkbox'],
+#preview-content .task-list-item > p > input[type='checkbox'] {
+  margin-inline: -1.5em 0.5em;
+  vertical-align: middle;
+}
+
+#preview-content li:not(.task-list-item):has(> input[type='checkbox']) {
   list-style: none;
   margin-left: -1.5em;
 }
-#preview-content li.task-list-item > input[type='checkbox'],
-#preview-content li > input[type='checkbox'] {
+#preview-content li:not(.task-list-item) > input[type='checkbox'] {
   margin-right: 0.5em;
 }
 

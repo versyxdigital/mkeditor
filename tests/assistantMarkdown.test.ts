@@ -110,7 +110,10 @@ test('partial streams stay contained and chat extensions do not change document 
     Markdown.render('- [x] Plain\n\nnote[^n]\n\n[^n]: Text\n\n:smile:'),
     'text/html',
   );
-  expect(document.querySelector('input, .footnote-ref')).toBeNull();
+  expect(
+    document.querySelector('input[type="checkbox"][checked]'),
+  ).not.toBeNull();
+  expect(document.querySelector('.footnote-ref')).toBeNull();
   expect(document.body.textContent).toContain(':smile:');
   expect(renderAssistantMarkdown('<sup>2</sup>')).toContain('&lt;sup&gt;');
 });
