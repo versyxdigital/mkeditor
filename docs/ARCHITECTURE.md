@@ -325,7 +325,7 @@ Same as above minus:
 4. `CompletionProvider.autoContinueListMarkers` runs synchronously if Enter was the last key.
 5. `CompletionProvider.suggestOnValidInput` updates active proposal regex if user just typed `:::` or ` ``` `.
 6. A single pending 150ms timer coalesces content-change bursts into `dispatcher.render()` while continuing to refresh during sustained typing. Disposal cancels pending render/bridge timers and listeners.
-7. `<PreviewPane>` subscribes to `editor:render`, reuses rendered HTML while source is unchanged, and replaces preview children only when source or asset context changes. Replacement calls `refreshLines()` to invalidate the ScrollSync line cache.
+7. `<PreviewPane>` subscribes to `editor:render` and reads the active model's path for the rendering policy and local asset base. It reuses rendered HTML when the source and rendering policy are unchanged. When only task markers change in the same document, it updates the existing checkboxes to preserve focus and disclosure state. Other source or asset context changes replace the preview children and call `refreshLines()` to invalidate the ScrollSync line cache.
 8. `useCounts` (in `<Navbar>`) also subscribes to `editor:render` and recomputes word/character counts from the latest editor value.
 9. `LineNumber` extension stamped `class="has-line-data" data-line-start data-line-end` on rendered tokens so ScrollSync can find them.
 
@@ -374,7 +374,7 @@ Successful `from:file:save-result` acknowledgements also insert the saved path i
 
 ### 4.9 Export to HTML / PDF
 
-Both use the HTML export pipeline in [HTMLExporter.ts](../src/browser/core/HTMLExporter.ts):
+The toolbar enables export after the preview renders the active editor model. It refreshes the preview before capturing its HTML so exports include edits made during the preview debounce. Both formats use the HTML export pipeline in [HTMLExporter.ts](../src/browser/core/HTMLExporter.ts):
 
 - Parses the preview's outerHTML via `DOMParser`.
 - Strips internal line-tracking attributes (`data-line-start`, `data-line-end`, `has-line-data`).
@@ -695,7 +695,7 @@ The defaults live in [AppSettings.settings](../src/app/lib/AppSettings.ts:31) (m
 | 3     | [LinkTarget](../src/browser/extensions/renderer/LinkTarget.ts) | Adds `target="_blank"` to all `<a>`.                                                                                                                                      |
 | 4     | [ImageStyle](../src/browser/extensions/renderer/ImageStyle.ts) | Adds `img-fluid` to `<img>`.                                                                                                                                              |
 | 5     | [TableStyle](../src/browser/extensions/renderer/TableStyle.ts) | Adds `table table-sm table-bordered table-striped` to `<table>`.                                                                                                          |
-| 6     | [TaskList](../src/browser/extensions/renderer/TaskList.ts)     | Renders Markdown task markers as disabled HTML checkboxes in document and assistant output.                                                                               |
+| 6     | [TaskList](../src/browser/extensions/renderer/TaskList.ts)     | Renders task checkboxes and maps them to source positions for live preview editing. Exports and assistant messages use disabled checkboxes.                               |
 | 7     | `@vscode/markdown-it-katex`                                    | LaTeX math, both inline (`$…$`) and block (`$$…$$`).                                                                                                                      |
 | —     | `hljs.highlight` callback                                      | Highlight.js for fenced code blocks (languages registered eagerly).                                                                                                       |
 

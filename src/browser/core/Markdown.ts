@@ -25,7 +25,9 @@ import LineNumber from '../extensions/renderer/LineNumber';
 import LinkTarget from '../extensions/renderer/LinkTarget';
 import ImageStyle from '../extensions/renderer/ImageStyle';
 import TableStyle from '../extensions/renderer/TableStyle';
-import TaskList from '../extensions/renderer/TaskList';
+import TaskList, {
+  type RegisterTaskCheckbox,
+} from '../extensions/renderer/TaskList';
 import AssistantFormatting, {
   assistantFeatureRules,
 } from '../extensions/renderer/AssistantFormatting';
@@ -270,9 +272,11 @@ export function renderAssistantMarkdown(
   {
     scrollableTables = false,
     chat,
+    registerTaskCheckbox,
   }: {
     scrollableTables?: boolean;
     chat?: { documentId: string; copyLabel?: string };
+    registerTaskCheckbox?: RegisterTaskCheckbox;
   } = {},
 ): string {
   const previous = Markdown.options.html;
@@ -284,6 +288,7 @@ export function renderAssistantMarkdown(
       assistantChat: Boolean(chat),
       docId: chat?.documentId.replace(/[^a-zA-Z0-9_-]/g, ''),
       copyLabel: chat?.copyLabel,
+      registerTaskCheckbox,
     });
   } finally {
     if (chat) Markdown.disable(assistantFeatureRules);

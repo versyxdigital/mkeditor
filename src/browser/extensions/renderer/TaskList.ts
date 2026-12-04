@@ -1,7 +1,21 @@
 import type { MarkdownIt } from 'markdown-it';
+import { taskMarkerPrefix } from '../../markdownSyntax';
+
+export const taskCheckboxAttribute = 'data-mkeditor-task-checkbox';
+
+export interface TaskCheckbox {
+  lineNumber: number;
+  column: number;
+  marker: string;
+}
+
+export type RegisterTaskCheckbox = (task: TaskCheckbox) => string;
 
 const TaskList = (md: MarkdownIt) => {
   md.core.ruler.before('inline', 'task_list', (state) => {
+    const registerTaskCheckbox = state.env?.registerTaskCheckbox as
+      RegisterTaskCheckbox | undefined;
+    let sourceLines: string[] | undefined;
     const lists: typeof state.tokens = [];
     for (const [index, token] of state.tokens.entries()) {
       if (
@@ -23,7 +37,7 @@ const TaskList = (md: MarkdownIt) => {
         continue;
 
       // Read the source before inline parsing can resolve a marker as a link.
-      const marker = /^\[([ xX])\](?:[ \t\n]+|$)/.exec(inline.content);
+      const marker = taskMarkerPrefix.exec(inline.content);
       if (!marker || !inline.children) continue;
 
       token.attrJoin('class', 'task-list-item');
@@ -36,16 +50,35 @@ const TaskList = (md: MarkdownIt) => {
       )
         list.attrJoin('class', 'contains-task-list');
 
-      inline.content = inline.content.slice(marker[0].length);
       const checkbox = new state.Token('task_checkbox', 'input', 0);
       checkbox.attrSet('type', 'checkbox');
       checkbox.attrSet('disabled', '');
-      if (marker[1] !== ' ') checkbox.attrSet('checked', '');
+      const markerText = marker[1];
+      if (/x/i.test(markerText)) checkbox.attrSet('checked', '');
+      const line = inline.map?.[0];
+      if (typeof registerTaskCheckbox === 'function' && line !== undefined) {
+        sourceLines ??= state.src.split('\n');
+        // Match the full first content line to skip any bracket text in
+        // the prefixes the block parser removed, such as a footnote label.
+        const firstContentLine = inline.content.split('\n', 1)[0].trimEnd();
+        const sourceLine = sourceLines[line]?.trimEnd();
+        if (sourceLine?.endsWith(firstContentLine)) {
+          checkbox.attrSet(
+            taskCheckboxAttribute,
+            registerTaskCheckbox({
+              lineNumber: line + 1,
+              column: sourceLine.length - firstContentLine.length + 1,
+              marker: markerText,
+            }),
+          );
+        }
+      }
+      inline.content = inline.content.slice(marker[0].length);
       inline.children.push(checkbox);
     }
   });
 
-  md.renderer.rules.task_checkbox = (tokens, index, options, _env, self) => {
+  md.renderer.rules.task_checkbox = (tokens, index, options, env, self) => {
     const label = tokens
       .slice(index + 1)
       .map((token) => {
@@ -53,13 +86,14 @@ const TaskList = (md: MarkdownIt) => {
           case 'text':
           case 'code_inline':
           case 'emoji':
-          case 'image':
             return token.content;
+          case 'image':
+            return self.renderInlineAsText(token.children ?? [], options, env);
           case 'softbreak':
           case 'hardbreak':
             return ' ';
           default:
-            return '';
+            return token.tag === 'math' ? token.content : '';
         }
       })
       .join('')

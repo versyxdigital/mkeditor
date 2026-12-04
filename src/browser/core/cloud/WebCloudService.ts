@@ -125,10 +125,14 @@ export class WebCloudService extends CloudServiceBase {
   private closing = false;
   private blocked = false;
   private clearToken?: string;
-  private latestCheckpointId?: string;
+  private latestCheckpoint?: { id: string; hasRecoveryCopy: boolean };
 
   get checkpointId(): string | undefined {
-    return this.latestCheckpointId;
+    return this.latestCheckpoint?.id;
+  }
+
+  get checkpointHasRecoveryCopy(): boolean {
+    return this.latestCheckpoint?.hasRecoveryCopy ?? false;
   }
 
   constructor(
@@ -331,7 +335,7 @@ export class WebCloudService extends CloudServiceBase {
     if (!this.ownership.owned) {
       if (payload.tabs.some((tab) => tab.remote))
         throw new CloudError('storage');
-      this.latestCheckpointId = newCheckpointId();
+      this.latestCheckpoint = { id: newCheckpointId(), hasRecoveryCopy: false };
       return true;
     }
     this.assertRecoveryWritable();
@@ -347,8 +351,13 @@ export class WebCloudService extends CloudServiceBase {
       webCheckpointId,
       previousWebCheckpointId: normalizeCheckpointId(previousLocalCheckpointId),
     };
-    this.recovery.saveSessionSync(generation, payload.cloudAcknowledgements);
-    this.latestCheckpointId = webCheckpointId;
+    this.latestCheckpoint = {
+      id: webCheckpointId,
+      hasRecoveryCopy: this.recovery.saveSessionSync(
+        generation,
+        payload.cloudAcknowledgements,
+      ),
+    };
     return true;
   }
 

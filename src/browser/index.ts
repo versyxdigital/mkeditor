@@ -343,7 +343,10 @@ function onEditorReadyInner() {
     // bootstrap fires `from:session:restore` exactly once (with a
     // null session payload if nothing's persisted yet), mirroring
     // main's behaviour on desktop.
-    void (bridge as InstanceType<typeof WebFileBridge>).bootstrap();
+    void (bridge as InstanceType<typeof WebFileBridge>).bootstrap(
+      (checkpointWritten) =>
+        bridgeManager.fileManager.hasUncheckpointedEdits(checkpointWritten),
+    );
   }
 
   setReactManagers?.((prev) => ({

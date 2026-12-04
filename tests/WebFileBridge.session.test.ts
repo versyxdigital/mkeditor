@@ -352,7 +352,69 @@ describe('WebFileBridge beforeunload flush', () => {
 
     window.dispatchEvent(new Event('beforeunload'));
     expect(flushCount).toBe(1);
+    bridge.dispose();
   });
+
+  it('confirms leaving with a dirty named file and still flushes the session', async () => {
+    const bridge = await loadBridge();
+    const flush = jest.fn();
+    const shouldConfirmUnload = jest.fn().mockReturnValue(true);
+    bridge.receive('from:session:flush-request', flush);
+    const bootstrap = bridge.bootstrap(shouldConfirmUnload);
+    try {
+      const dirtyUnload = new Event('beforeunload', { cancelable: true });
+      expect(window.dispatchEvent(dirtyUnload)).toBe(false);
+      expect(flush).toHaveBeenCalledTimes(1);
+
+      await bootstrap;
+      shouldConfirmUnload.mockReturnValue(false);
+      const cleanUnload = new Event('beforeunload', { cancelable: true });
+      expect(window.dispatchEvent(cleanUnload)).toBe(true);
+      expect(flush).toHaveBeenCalledTimes(2);
+    } finally {
+      bridge.dispose();
+    }
+  });
+
+  it.each(['written', 'skipped', 'failed'])(
+    'protects a draft based on its final checkpoint result (%s)',
+    async (result) => {
+      const bridge = await loadBridge();
+      await bridge.bootstrap((checkpointWritten) => !checkpointWritten);
+      const payload: SessionPayload = {
+        version: 3,
+        restoreEnabled: result !== 'skipped',
+        tabs: [
+          {
+            path: 'untitled-1',
+            name: 'Untitled 1',
+            viewState: null,
+            untitledContent: '- [X] Task',
+          },
+        ],
+        activeFile: 'untitled-1',
+        workspaceRoot: null,
+      };
+      bridge.receive('from:session:flush-request', () => {
+        bridge.send('to:session:save', payload);
+      });
+      const storage =
+        result === 'failed'
+          ? jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+              throw new DOMException('Storage is full', 'QuotaExceededError');
+            })
+          : undefined;
+      try {
+        const unloaded = window.dispatchEvent(
+          new Event('beforeunload', { cancelable: true }),
+        );
+        expect(unloaded).toBe(result === 'written');
+      } finally {
+        storage?.mockRestore();
+        bridge.dispose();
+      }
+    },
+  );
 });
 
 describe('WebFileBridge page lifecycle', () => {

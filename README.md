@@ -90,7 +90,7 @@ MKEditor comes with full support for writing expressions with LaTeX!
 
 ## Write task lists
 
-Start a list item with `[ ]` for an unchecked task or `[x]` for a checked task. The live preview and HTML and PDF exports show checkboxes. Edit the Markdown to change a task's state.
+Start a list item with `[ ]` or `[]` for an unchecked task, or `[x]` or `[X]` for a checked task. Click a checkbox in the live preview or edit its marker in the editor to change the task's state. Undo and redo shortcuts also work while a preview task checkbox has focus. HTML and PDF exports show the current task state as a disabled checkbox.
 
 ```markdown
 - [ ] Review the draft

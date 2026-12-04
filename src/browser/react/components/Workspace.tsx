@@ -18,6 +18,7 @@ interface WorkspaceProps {
    * `groupRef.current.setLayout({...})` directly via the same ref. */
   groupRef: React.Ref<GroupImperativeHandle | null>;
   onEditorReady?: () => void;
+  onPreviewReadyChange?: (ready: boolean) => void;
 }
 
 /**
@@ -32,6 +33,7 @@ interface WorkspaceProps {
 export const Workspace: React.FC<WorkspaceProps> = ({
   groupRef,
   onEditorReady,
+  onPreviewReadyChange,
 }) => {
   const { editorManager } = useManagers();
   const { settings } = useSettings();
@@ -82,7 +84,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({
         style={{ display: settings.editorVisible ? undefined : 'none' }}
       />
       <Panel id="preview-pane">
-        <PreviewPane />
+        <PreviewPane onReadyChange={onPreviewReadyChange} />
       </Panel>
     </Group>
   );

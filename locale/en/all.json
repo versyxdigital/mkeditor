@@ -1,5 +1,6 @@
 {
   "app": {
+    "task_checkbox": "Task",
     "document_title": "MKEditor",
     "app_name": "mkeditor",
     "brand_name": "MKEditor"

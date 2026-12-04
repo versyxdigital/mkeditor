@@ -414,11 +414,11 @@ export class FileManager {
 
   /** Includes remote identities; never pass this value to local filesystem APIs. */
   public getActiveDocumentPath(): string | null {
-    return (
-      [...this.models].find(
-        ([, model]) => model === this.mkeditor.getModel(),
-      )?.[0] ?? null
-    );
+    const activeModel = this.mkeditor.getModel();
+    for (const [path, model] of this.models) {
+      if (model === activeModel) return path;
+    }
+    return null;
   }
 
   /** Rebuild the snapshot and notify all subscribed listeners. */
@@ -441,6 +441,16 @@ export class FileManager {
   private hasDirtyTabs(): boolean {
     return this.snapshot.tabs.some(
       (tab) => tab.dirty && !tab.name.endsWith('.log'),
+    );
+  }
+
+  /** Named local tabs reopen from disk even after a successful checkpoint. */
+  public hasUncheckpointedEdits(checkpointWritten: boolean): boolean {
+    return this.snapshot.tabs.some(
+      (tab) =>
+        tab.dirty &&
+        (!checkpointWritten ||
+          (!tab.path.startsWith('untitled-') && !isRemotePath(tab.path))),
     );
   }
 

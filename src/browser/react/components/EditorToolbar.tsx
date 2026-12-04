@@ -19,6 +19,7 @@ import { Label } from './ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 
 interface EditorToolbarProps {
+  previewReady: boolean;
   /** Shared with <Workspace>; used by the split-reset button. */
   workspaceGroupRef: React.RefObject<GroupImperativeHandle | null>;
 }
@@ -27,9 +28,11 @@ interface EditorToolbarProps {
  * The `#editor-functions` toolbar.
  */
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
+  previewReady,
   workspaceGroupRef,
 }) => {
-  const { mode, editorManager, bridgeManager, providers } = useManagers();
+  const { mode, editorManager, bridgeManager, dispatcher, providers } =
+    useManagers();
   const { settings, updateSetting } = useSettings();
   const { openModal } = useModals();
   const { t } = useTranslation();
@@ -91,6 +94,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const buildExportHtml = () => {
     const settings =
       providers.exportSettings?.getSettings() ?? exportSettingsDefaults;
+    // Flush pending editor changes before taking the preview snapshot.
+    dispatcher.render();
     return HTMLExporter.prepareHTML(dom.preview.dom.outerHTML, settings);
   };
 
@@ -107,6 +112,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   };
 
   const handleExport = (type: 'html' | 'pdf') => () => {
+    if (!previewReady) return;
     const content = buildExportHtml();
     if (bridgeManager && mode === 'desktop') {
       void content
@@ -362,6 +368,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         variant="ghost"
         title={t('toolbar:export_html_tooltip')}
         aria-label={t('toolbar:export_html_tooltip')}
+        disabled={!previewReady}
         onClick={handleExport('html')}
         className="h-[30px] gap-1"
       >
@@ -378,6 +385,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         variant="ghost"
         title={t('toolbar:export_pdf_tooltip')}
         aria-label={t('toolbar:export_pdf_tooltip')}
+        disabled={!previewReady}
         onClick={handleExport('pdf')}
         className="h-[30px] gap-1"
       >

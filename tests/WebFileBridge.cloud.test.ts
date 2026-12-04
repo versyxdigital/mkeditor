@@ -57,14 +57,16 @@ function payload(
   };
 }
 
-async function openBridge() {
+async function openBridge(
+  shouldConfirmUnload?: (checkpointWritten: boolean) => boolean,
+) {
   const bridge = new WebFileBridge();
   bridges.push(bridge);
   let restored: SessionRestoreEnvelope | undefined;
   bridge.receive('from:session:restore', (value: SessionRestoreEnvelope) => {
     restored = value;
   });
-  await bridge.bootstrap();
+  await bridge.bootstrap(shouldConfirmUnload);
   return { bridge, restored: restored! };
 }
 
@@ -111,37 +113,65 @@ test('legacy text migration preserves existing remote drafts before writing its 
   expect(localStorage.getItem('mkeditor-content')).toBeNull();
 });
 
-test('a failed local commit recovers the newer full cloud checkpoint and its local draft', async () => {
-  const first = await openBridge();
-  first.bridge.send('to:session:save', payload('untitled-1', 'before'));
-  const previousLocal = localStorage.getItem('mkeditor-session');
-  const acknowledgements: { ok: boolean }[] = [];
-  first.bridge.receive('from:session:saved', (value: { ok: boolean }) =>
-    acknowledgements.push(value),
-  );
-  const originalSet = Storage.prototype.setItem;
-  const write = jest
-    .spyOn(Storage.prototype, 'setItem')
-    .mockImplementation(function (this: Storage, key, value) {
-      if (key === 'mkeditor-session') throw new Error('quota');
-      originalSet.call(this, key, value);
+test.each([
+  { remote: true, independentLocalCopy: false, recoverable: true },
+  { remote: false, independentLocalCopy: false, recoverable: false },
+  { remote: true, independentLocalCopy: true, recoverable: false },
+])(
+  'checks recovery before leaving after a failed local commit (%j)',
+  async ({ remote, independentLocalCopy, recoverable }) => {
+    const first = await openBridge((checkpointWritten) => !checkpointWritten);
+    first.bridge.send(
+      'to:session:save',
+      payload('untitled-1', 'before', remote),
+    );
+    const previousLocal = localStorage.getItem('mkeditor-session')!;
+    const acknowledgements = jest.fn();
+    first.bridge.receive('from:session:saved', acknowledgements);
+    const originalSet = Storage.prototype.setItem;
+    const write = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === 'mkeditor-session') {
+          if (independentLocalCopy) {
+            originalSet.call(
+              this,
+              key,
+              JSON.stringify({
+                ...JSON.parse(previousLocal),
+                webCheckpointId: 'independent-checkpoint',
+              }),
+            );
+          }
+          throw new Error('quota');
+        }
+        originalSet.call(this, key, value);
+      });
+    const latestDraft = 'after local commit failure';
+    first.bridge.receive('from:session:flush-request', () => {
+      first.bridge.send(
+        'to:session:save',
+        payload('untitled-1', latestDraft, remote),
+      );
     });
-  first.bridge.send(
-    'to:session:save',
-    payload('untitled-1', 'after local commit failure'),
-  );
-  expect(acknowledgements).toEqual([{ ok: false }]);
-  expect(localStorage.getItem('mkeditor-session')).toBe(previousLocal);
-  write.mockRestore();
-  first.bridge.dispose();
-  const next = await openBridge();
-  expect(next.restored.session?.tabs[0].untitledContent).toBe(
-    'after local commit failure',
-  );
-  expect(next.restored.session?.tabs[1].remote?.document.content).toBe(
-    'remote draft',
-  );
-});
+    expect(
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    ).toBe(recoverable);
+    expect(acknowledgements).toHaveBeenCalledWith({ ok: false });
+    if (!independentLocalCopy) {
+      expect(localStorage.getItem('mkeditor-session')).toBe(previousLocal);
+    }
+    write.mockRestore();
+    first.bridge.dispose();
+    const next = await openBridge();
+    expect(next.restored.session?.tabs[0].untitledContent).toBe(
+      recoverable ? latestDraft : 'before',
+    );
+    expect(next.restored.session?.tabs[1]?.remote?.document.content).toBe(
+      remote ? 'remote draft' : undefined,
+    );
+  },
+);
 
 test('logs cloud checkpoint codes without logging exception details or drafts', async () => {
   const { bridge } = await openBridge();

@@ -50,7 +50,9 @@ export class WebCloudRecoveryStore extends CloudRecoveryBase {
     (this.storage ?? globalThis.localStorage).setItem(this.key, serialized);
   }
 
-  private updateSync(change: (data: RecoveryData) => RecoveryData): void {
+  private updateSync(
+    change: (data: RecoveryData) => RecoveryData,
+  ): RecoveryData {
     try {
       // The service owns the exclusive Web Lock. Read the latest generation for
       // every mutation rather than retaining a stale cache.
@@ -61,6 +63,7 @@ export class WebCloudRecoveryStore extends CloudRecoveryBase {
         this.key,
         serializeRecoveryData(next),
       );
+      return next;
     } catch {
       throw new CloudError('storage');
     }
@@ -80,7 +83,16 @@ export class WebCloudRecoveryStore extends CloudRecoveryBase {
   saveSessionSync(
     session: SessionPayload | undefined,
     acknowledgements: string[] = [],
-  ): void {
-    this.updateSync(this.sessionChange(session, acknowledgements));
+  ): boolean {
+    const saved = this.updateSync(
+      this.sessionChange(session, acknowledgements),
+    ).session;
+    return (
+      typeof saved === 'object' &&
+      saved !== null &&
+      'tabs' in saved &&
+      Array.isArray(saved.tabs) &&
+      saved.tabs.length === session?.tabs.length
+    );
   }
 }

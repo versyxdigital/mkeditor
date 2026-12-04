@@ -606,8 +606,19 @@ it('keeps window-close protection enabled for a dirty inactive tab', () => {
   dirty.setValue('unsaved');
   add('/clean.md');
   expect(bridge.send).toHaveBeenLastCalledWith('to:editor:state', true);
+  expect(fm.hasUncheckpointedEdits(true)).toBe(true);
   fm.trackContentHasChanged(false);
   expect(bridge.send).toHaveBeenLastCalledWith('to:editor:state', true);
+  fm.recordSavedVersion(
+    '/dirty.md',
+    dirty,
+    'unsaved',
+    dirty.getAlternativeVersionId(),
+  );
+  const scratch = add('untitled-1');
+  scratch.setValue('unsaved scratch');
+  expect(fm.hasUncheckpointedEdits(true)).toBe(false);
+  expect(fm.hasUncheckpointedEdits(false)).toBe(true);
 });
 
 it('records an acknowledged tool save without clearing edits typed during the write', () => {

@@ -2,14 +2,20 @@ import * as React from 'react';
 import { isRemotePath } from '../../../app/interfaces/Cloud';
 import DOMPurify from 'dompurify';
 
+import type { EditorManager } from '../../core/EditorManager';
 import {
   dirnameOf,
   isLocalAssetPath,
   resolveLocalAssetSrc,
 } from '../../core/resolveLocalAssetSrc';
 import { refreshLines } from '../../extensions/editor/ScrollSync';
+import {
+  taskCheckboxAttribute,
+  type RegisterTaskCheckbox,
+  type TaskCheckbox,
+} from '../../extensions/renderer/TaskList';
 import { sonnerToast } from '../../notify';
-import { logger } from '../../util';
+import { getOSPlatform, logger } from '../../util';
 import { renderMermaidDiagrams } from '../../mermaid';
 import { useSettings } from '../contexts/SettingsContext';
 import { useFiles } from '../contexts/FilesContext';
@@ -21,16 +27,34 @@ import { useTranslation } from '../hooks/useTranslation';
 // language modules — ~400 KB of code that isn't needed until the
 // preview renders its first frame. Dynamic-import it once on mount
 // so it lands in a separate chunk and stays out of the main bundle.
-type MarkdownAPI = { render: (source: string, remote?: boolean) => string };
+type MarkdownAPI = {
+  render: (
+    source: string,
+    remote: boolean,
+    registerTaskCheckbox: RegisterTaskCheckbox,
+  ) => string;
+};
+
+interface PreviewRenderContext {
+  mode: 'web' | 'desktop';
+  activeEditablePath: string | null;
+  treeRoot: string | null;
+  remote: boolean;
+}
+
+interface PreviewTaskCheckbox extends TaskCheckbox {
+  usesFallbackLabel: boolean;
+}
+
 let markdownPromise: Promise<MarkdownAPI> | null = null;
 function loadMarkdown(): Promise<MarkdownAPI> {
   if (!markdownPromise) {
     markdownPromise = import('../../core/Markdown')
-      .then((m) => ({
-        render: (source: string, remote = false) =>
+      .then<MarkdownAPI>((m) => ({
+        render: (source, remote, registerTaskCheckbox) =>
           remote
-            ? m.renderAssistantMarkdown(source)
-            : m.Markdown.render(source),
+            ? m.renderAssistantMarkdown(source, { registerTaskCheckbox })
+            : m.Markdown.render(source, { registerTaskCheckbox }),
       }))
       .catch((error) => {
         markdownPromise = null;
@@ -53,87 +77,245 @@ function loadMarkdown(): Promise<MarkdownAPI> {
  *   styling. Both dom.ts getters re-query at access time, so they pick
  *   up these React-rendered elements once they mount.
  */
-export const PreviewPane: React.FC = () => {
-  const { mode, editorManager, dispatcher, fileManager } = useManagers();
+export const PreviewPane: React.FC<{
+  onReadyChange?: (ready: boolean) => void;
+}> = ({ onReadyChange }) => {
+  const { mode, platform, editorManager, dispatcher, fileManager } =
+    useManagers();
   const { activeFile } = useFiles();
   const { treeRoot } = useFileTree();
   const { t } = useTranslation();
+  const taskLabel = t('app:task_checkbox');
   const {
     settings: { effectiveDarkmode },
   } = useSettings();
   const themeRef = React.useRef(effectiveDarkmode);
   const contentRef = React.useRef<HTMLDivElement>(null);
-
-  const activeEditablePath = React.useMemo(
-    () => fileManager?.getActiveEditablePath() ?? null,
-    [fileManager, activeFile],
+  const taskLabelRef = React.useRef(taskLabel);
+  const taskInputsRef = React.useRef(
+    new Map<HTMLInputElement, PreviewTaskCheckbox>(),
   );
 
-  // Stash the latest base-resolution info in a ref so the `render`
-  // closure (created once when the effect runs) reads the current
-  // values on every dispatch — without re-running the effect (which
-  // would tear down and re-bind the editor:render listener and reload
-  // the markdown chunk on every tab switch).
-  const remote = isRemotePath(
-    fileManager?.getActiveDocumentPath?.() ?? activeFile,
-  );
-  const baseInfoRef = React.useRef({
-    mode,
-    activeEditablePath,
-    treeRoot,
-    remote,
-  });
   React.useEffect(() => {
-    baseInfoRef.current = { mode, activeEditablePath, treeRoot, remote };
-  }, [mode, activeEditablePath, treeRoot, remote]);
+    taskLabelRef.current = taskLabel;
+    for (const [input, task] of taskInputsRef.current) {
+      if (task.usesFallbackLabel) input.setAttribute('aria-label', taskLabel);
+    }
+  }, [taskLabel]);
+
+  const baseInfoRef = React.useRef({ mode, treeRoot });
+  React.useEffect(() => {
+    baseInfoRef.current = { mode, treeRoot };
+  }, [mode, treeRoot]);
 
   React.useEffect(() => {
+    const node = contentRef.current;
+    if (!node) return;
     let cancelled = false;
+    let ready = false;
     let md: MarkdownAPI | null = null;
     let lastSource: string | null = null;
-    let lastHtml = '';
-    let lastContext: typeof baseInfoRef.current | null = null;
+    let lastContext: PreviewRenderContext | null = null;
     let lastTheme: boolean | null = null;
     let diagrams: AbortController | null = null;
+    let parsed: {
+      remote: boolean;
+      html: string;
+      tasks: Map<string, TaskCheckbox>;
+    } | null = null;
+    let editTaskCheckbox: ReturnType<
+      EditorManager['captureTaskCheckboxEditor']
+    > = null;
+    const mac =
+      platform === 'darwin' ||
+      (platform === 'web' && getOSPlatform() === 'MacOS');
+
+    const isDiffActive = () => {
+      const path =
+        fileManager?.activeFile ?? fileManager?.getSnapshot().activeFile;
+      return Boolean(path && fileManager?.getDiffTab?.(path));
+    };
 
     const render = () => {
-      if (!contentRef.current || !md) return;
+      if (!md) return;
+      const taskInputs = taskInputsRef.current;
       const source = editorManager?.getValue() ?? '';
-      const context = baseInfoRef.current;
-      if (
-        source === lastSource &&
-        context === lastContext &&
-        themeRef.current === lastTheme
-      )
-        return;
+      // FileManager can swap the model and render before React receives the
+      // new tab snapshot. Read the path for the model that supplied the text.
+      const documentPath =
+        fileManager?.getActiveDocumentPath?.() ??
+        fileManager?.getSnapshot().activeFile;
+      const context: PreviewRenderContext = {
+        ...baseInfoRef.current,
+        activeEditablePath: fileManager?.getActiveEditablePath() ?? null,
+        remote: isRemotePath(documentPath),
+      };
+      const nextEdit = isDiffActive()
+        ? null
+        : (editorManager?.captureTaskCheckboxEditor?.() ?? null);
+      const editable = Boolean(nextEdit);
+      const sourceChanged = source !== lastSource;
+      const contextChanged =
+        context.mode !== lastContext?.mode ||
+        context.treeRoot !== lastContext?.treeRoot ||
+        context.activeEditablePath !== lastContext?.activeEditablePath ||
+        context.remote !== lastContext?.remote;
+      const modelChanged = nextEdit?.model !== editTaskCheckbox?.model;
+      // A surviving HTML label can forward a pending click to a new input.
+      const refreshContent =
+        sourceChanged ||
+        contextChanged ||
+        (modelChanged &&
+          Array.from(taskInputs.keys()).some((input) => input.labels?.length));
       try {
-        const html =
-          source === lastSource && context.remote === lastContext?.remote
-            ? lastHtml
-            : md.render(source, context.remote);
-        if (source !== lastSource || context !== lastContext) {
-          const fragment = buildPreviewFragment(html, context);
-          contentRef.current.replaceChildren(fragment);
+        // Marker-only changes leave the rendered document structure intact.
+        // Retain disclosure state, focus, and diagrams while syncing inputs.
+        const rebuild =
+          refreshContent &&
+          !(
+            lastSource !== null &&
+            !contextChanged &&
+            nextEdit &&
+            !modelChanged &&
+            syncTaskCheckboxes(taskInputs, lastSource, source)
+          );
+        if (rebuild) {
+          if (!parsed || sourceChanged || context.remote !== parsed.remote) {
+            const tasks = new Map<string, TaskCheckbox>();
+            let nonce: string | undefined;
+            const html = md.render(source, context.remote, (task) => {
+              // A render-scoped identifier binds only generated checkboxes
+              // to a position in the source document.
+              nonce ??= Array.from(
+                crypto.getRandomValues(new Uint32Array(4)),
+                (value) => value.toString(36),
+              ).join('-');
+              const id = `${nonce}-${tasks.size}`;
+              tasks.set(id, task);
+              return id;
+            });
+            parsed = { remote: context.remote, html, tasks };
+          }
+          const fragment = buildPreviewFragment(parsed.html, context);
+          const focused = document.activeElement;
+          // A source edit can move another task into the focused position.
+          // Restore focus by position only when the source is unchanged.
+          const focusedTask =
+            !sourceChanged && focused instanceof HTMLInputElement
+              ? taskInputs.get(focused)
+              : null;
+          const nextInputs = collectTaskCheckboxes(
+            fragment,
+            parsed.tasks,
+            editable,
+            taskLabelRef.current,
+          );
+          taskInputsRef.current = nextInputs;
+          node.replaceChildren(fragment);
+          if (
+            focusedTask &&
+            nextEdit &&
+            nextEdit.model === editTaskCheckbox?.model
+          ) {
+            for (const [input, task] of nextInputs) {
+              if (
+                task.lineNumber === focusedTask.lineNumber &&
+                task.column === focusedTask.column
+              ) {
+                input.focus({ preventScroll: true });
+                break;
+              }
+            }
+          }
+        } else {
+          if (sourceChanged) parsed = null;
+          if (taskInputs.size && modelChanged) {
+            // A native click can still be pending on a control from the old model.
+            const replacements = new Map<
+              HTMLInputElement,
+              PreviewTaskCheckbox
+            >();
+            for (const [input, task] of taskInputs) {
+              const replacement = input.cloneNode() as HTMLInputElement;
+              replacement.disabled = !editable;
+              replacement.checked = replacement.defaultChecked;
+              input.replaceWith(replacement);
+              replacements.set(replacement, task);
+            }
+            taskInputsRef.current = replacements;
+          }
         }
+        lastSource = source;
+        lastContext = context;
+        editTaskCheckbox = nextEdit;
+        if (
+          !ready &&
+          onReadyChange &&
+          editorManager?.getMkEditor()?.getModel()
+        ) {
+          ready = true;
+          onReadyChange(true);
+        }
+
+        if (!rebuild && themeRef.current === lastTheme) return;
         diagrams?.abort();
         diagrams = new AbortController();
         const signal = diagrams.signal;
-        lastSource = source;
-        lastHtml = html;
-        lastContext = context;
         lastTheme = themeRef.current;
         refreshLines();
-        if (contentRef.current.querySelector('[data-diagram="mermaid"]')) {
-          void renderMermaidDiagrams(
-            contentRef.current,
-            themeRef.current,
-            signal,
-          ).then(() => {
-            if (!signal.aborted) refreshLines();
-          });
+        if (node.querySelector('[data-diagram="mermaid"]')) {
+          void renderMermaidDiagrams(node, themeRef.current, signal).then(
+            () => {
+              if (!signal.aborted) refreshLines();
+            },
+          );
         }
       } catch (error) {
         logger.error('PreviewPane.render', error);
+      }
+    };
+
+    const onTaskChange = (event: Event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement)) return;
+      const task = taskInputsRef.current.get(input);
+      if (!task) return;
+      if (isDiffActive() || !editTaskCheckbox?.setChecked(task, input.checked))
+        input.checked = input.defaultChecked;
+      render();
+    };
+
+    const onTaskKeyDown = (event: KeyboardEvent) => {
+      const input = event.target;
+      if (
+        !(input instanceof HTMLInputElement) ||
+        input.disabled ||
+        !taskInputsRef.current.has(input) ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.isComposing ||
+        !(mac
+          ? event.metaKey && !event.ctrlKey
+          : event.ctrlKey && !event.metaKey)
+      )
+        return;
+
+      const key = event.key.toLowerCase();
+      const command =
+        key === 'z'
+          ? event.shiftKey
+            ? 'redo'
+            : 'undo'
+          : !mac && key === 'y' && !event.shiftKey
+            ? 'redo'
+            : null;
+      if (
+        command &&
+        !isDiffActive() &&
+        editTaskCheckbox?.editHistory(command)
+      ) {
+        event.preventDefault();
+        render();
       }
     };
 
@@ -151,12 +333,18 @@ export const PreviewPane: React.FC = () => {
       .catch((error) => logger.error('PreviewPane.loadMarkdown', error));
 
     dispatcher.addEventListener('editor:render', render);
+    node.addEventListener('change', onTaskChange);
+    node.addEventListener('keydown', onTaskKeyDown);
     return () => {
       cancelled = true;
       diagrams?.abort();
       dispatcher.removeEventListener('editor:render', render);
+      node.removeEventListener('change', onTaskChange);
+      node.removeEventListener('keydown', onTaskKeyDown);
+      taskInputsRef.current.clear();
+      if (ready) onReadyChange?.(false);
     };
-  }, [dispatcher, editorManager]);
+  }, [dispatcher, editorManager, fileManager, onReadyChange, platform]);
 
   React.useEffect(() => {
     themeRef.current = effectiveDarkmode;
@@ -169,7 +357,7 @@ export const PreviewPane: React.FC = () => {
   // URLs would still point at the previous file's directory.
   React.useEffect(() => {
     dispatcher.render();
-  }, [activeEditablePath, treeRoot, remote, dispatcher]);
+  }, [activeFile, mode, treeRoot, dispatcher]);
 
   // Event delegation for the per-codeblock copy button. The button is
   // generated by Markdown.ts inside an innerHTML write, so React can't
@@ -212,6 +400,78 @@ export const PreviewPane: React.FC = () => {
   );
 };
 
+function syncTaskCheckboxes(
+  inputs: Map<HTMLInputElement, PreviewTaskCheckbox>,
+  previousSource: string,
+  source: string,
+): boolean {
+  if (!inputs.size) return false;
+  const previousLines = previousSource.split(/\r\n?|\n/);
+  const lines = source.split(/\r\n?|\n/);
+  if (lines.length !== previousLines.length) return false;
+
+  const changes: [HTMLInputElement, PreviewTaskCheckbox][] = [];
+  for (const [input, task] of inputs) {
+    const lineIndex = task.lineNumber - 1;
+    const previousLine = previousLines[lineIndex];
+    const line = lines[lineIndex];
+    if (line === previousLine) continue;
+
+    const start = task.column - 1;
+    const marker = /^\[[ xX]?\]/.exec(line.slice(start))?.[0];
+    if (
+      !marker ||
+      line !==
+        previousLine.slice(0, start) +
+          marker +
+          previousLine.slice(start + task.marker.length)
+    )
+      return false;
+
+    lines[lineIndex] = previousLine;
+    changes.push([input, { ...task, marker }]);
+  }
+  if (lines.some((line, index) => line !== previousLines[index])) return false;
+
+  for (const [input, task] of changes) {
+    const checked = /x/i.test(task.marker);
+    input.defaultChecked = checked;
+    input.checked = checked;
+    inputs.set(input, task);
+  }
+  return true;
+}
+
+function collectTaskCheckboxes(
+  fragment: DocumentFragment,
+  tasks: Map<string, TaskCheckbox>,
+  editable: boolean,
+  taskLabel: string,
+): Map<HTMLInputElement, PreviewTaskCheckbox> {
+  const inputs = new Map<HTMLInputElement, PreviewTaskCheckbox>();
+  for (const element of fragment.querySelectorAll(
+    `[${taskCheckboxAttribute}]`,
+  )) {
+    const id = element.getAttribute(taskCheckboxAttribute)!;
+    const task = tasks.get(id);
+    if (
+      task &&
+      element instanceof HTMLInputElement &&
+      element.type === 'checkbox'
+    ) {
+      element.disabled = !editable;
+      const usesFallbackLabel = !element.hasAttribute('aria-label');
+      if (usesFallbackLabel) {
+        element.setAttribute('aria-label', taskLabel);
+      }
+      inputs.set(element, { ...task, usesFallbackLabel });
+    } else {
+      element.removeAttribute(taskCheckboxAttribute);
+    }
+  }
+  return inputs;
+}
+
 /**
  * Parse the rendered markdown HTML into an off-DOM `<template>` so we
  * can rewrite relative `<img>` and `<a>` URLs before the browser
@@ -224,12 +484,7 @@ export const PreviewPane: React.FC = () => {
  */
 function buildPreviewFragment(
   html: string,
-  ctx: {
-    mode: 'web' | 'desktop';
-    activeEditablePath: string | null;
-    treeRoot: string | null;
-    remote: boolean;
-  },
+  ctx: PreviewRenderContext,
 ): DocumentFragment {
   const template = document.createElement('template');
   // Web previews share an origin with short-lived OAuth credentials. Sanitize

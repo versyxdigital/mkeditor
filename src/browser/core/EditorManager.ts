@@ -2,6 +2,7 @@ import { editor, KeyCode, type IDisposable } from 'monaco-editor';
 import type { EditorProviders } from '../interfaces/Providers';
 import type { EditorDispatcher } from '../events/EditorDispatcher';
 import { ScrollSync } from '../extensions/editor/ScrollSync';
+import type { TaskCheckbox } from '../extensions/renderer/TaskList';
 import { welcomeMarkdown } from '../assets/intro';
 import { logger } from '../util';
 import { dom } from '../dom';
@@ -64,6 +65,12 @@ export interface DiffPreviewHandle {
   setOriginal(value: string): void;
   setModified(value: string): void;
   dispose(): void;
+}
+
+interface TaskCheckboxEditor {
+  readonly model: editor.ITextModel;
+  setChecked(task: TaskCheckbox, checked: boolean): boolean;
+  editHistory(command: 'undo' | 'redo'): boolean;
 }
 
 export class EditorManager {
@@ -248,6 +255,52 @@ export class EditorManager {
     return this.mkeditor?.getValue() ?? '';
   }
 
+  /** Capture the document revision represented by a live preview. */
+  public captureTaskCheckboxEditor(): TaskCheckboxEditor | null {
+    const instance = this.mkeditor;
+    const model = instance?.getModel();
+    if (!instance || !model || instance.getRawOptions().readOnly) return null;
+    const version = model.getVersionId();
+
+    const isCurrent = () =>
+      instance === this.mkeditor &&
+      instance.getModel() === model &&
+      !instance.getRawOptions().readOnly;
+
+    return {
+      model,
+      setChecked(task, checked) {
+        if (!isCurrent() || model.getVersionId() !== version) return false;
+
+        const range = {
+          startLineNumber: task.lineNumber,
+          startColumn: task.column,
+          endLineNumber: task.lineNumber,
+          endColumn: task.column + task.marker.length,
+        };
+        if (model.getValueInRange(range) !== task.marker) return false;
+        if (/x/i.test(task.marker) === checked) return true;
+
+        instance.pushUndoStop();
+        const success = instance.executeEdits('preview-task-checkbox', [
+          { range, text: checked ? '[X]' : '[ ]' },
+        ]);
+        if (success) instance.pushUndoStop();
+        return success;
+      },
+
+      editHistory(command) {
+        if (!isCurrent()) return false;
+        // The global command redirects based on focus. Apply history directly
+        // to the captured model so the preview checkbox retains focus.
+        void Promise.resolve(model[command]()).catch((error) => {
+          logger.error('EditorManager.taskCheckboxHistory', error);
+        });
+        return true;
+      },
+    };
+  }
+
   /**
    * Web-mode "Delete content" handler — resets the active buffer to
    * the welcome markdown. Called by <EditorToolbar>'s trash button
@@ -415,9 +468,16 @@ export class EditorManager {
     const instance = this.mkeditor;
     if (!instance || this.watching) return;
     this.watching = true;
-    const remember = (disposable: IDisposable) => {
+    const remember = (disposable?: IDisposable) => {
       if (disposable) this.editorSubscriptions.push(disposable);
     };
+
+    remember(
+      instance.onDidChangeConfiguration?.((event) => {
+        if (event.hasChanged(editor.EditorOption.readOnly))
+          this.dispatcher.render();
+      }),
+    );
 
     // Track Enter key presses to determine if we should attempt list continuation
     remember(

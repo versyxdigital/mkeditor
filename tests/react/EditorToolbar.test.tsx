@@ -2,6 +2,8 @@ import * as React from 'react';
 import { screen, fireEvent } from '@testing-library/react';
 
 import { EditorToolbar } from '../../src/browser/react/components/EditorToolbar';
+import { EditorDispatcher } from '../../src/browser/events/EditorDispatcher';
+import { HTMLExporter } from '../../src/browser/core/HTMLExporter';
 import { SettingsProvider } from '../../src/browser/core/providers/SettingsProvider';
 import { renderWithProviders } from '../utils/render';
 
@@ -59,13 +61,71 @@ describe('<EditorToolbar>', () => {
     setLayout: (sizes: Record<string, number>) => void;
   }>();
 
+  it.each(['html', 'pdf'] as const)(
+    'waits for the preview and exports the current task state (%s)',
+    async (type) => {
+      const dispatcher = new EditorDispatcher();
+      const exportFile = jest
+        .spyOn(HTMLExporter, 'webExport')
+        .mockResolvedValue(true);
+      try {
+        const renderToolbar = (previewReady: boolean) => (
+          <>
+            <div id="preview-content">
+              <input type="checkbox" aria-label="Task" disabled />
+            </div>
+            <EditorToolbar
+              previewReady={previewReady}
+              workspaceGroupRef={workspaceGroupRef as never}
+            />
+          </>
+        );
+        const { rerender } = renderWithProviders(renderToolbar(false), {
+          managers: { dispatcher },
+        });
+        const task = screen.getByRole<HTMLInputElement>('checkbox');
+        dispatcher.addEventListener('editor:render', () => {
+          task.defaultChecked = true;
+        });
+        expect(task).not.toBeChecked();
+        const button = screen.getByRole('button', {
+          name: `toolbar:export_${type}_tooltip`,
+        });
+        expect(button).toBeDisabled();
+        fireEvent.click(button);
+        expect(exportFile).not.toHaveBeenCalled();
+
+        rerender(renderToolbar(true));
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+
+        expect(exportFile).toHaveBeenCalledTimes(1);
+        const [html, mimeType, extension] = exportFile.mock.calls[0];
+        const exported = new DOMParser().parseFromString(
+          await html,
+          'text/html',
+        );
+        expect(mimeType).toBe('text/html');
+        expect(extension).toBe(`.${type}`);
+        const exportedTask = exported.querySelector('input');
+        expect(exportedTask?.checked).toBe(true);
+        expect(exportedTask?.disabled).toBe(true);
+      } finally {
+        exportFile.mockRestore();
+      }
+    },
+  );
+
   it('toggles preview-only mode and restores the editor when resetting the split', () => {
     const settings = new SettingsProvider('web', {
       updateOptions: jest.fn(),
     } as never);
     const setLayout = jest.fn();
     renderWithProviders(
-      <EditorToolbar workspaceGroupRef={{ current: { setLayout } } as never} />,
+      <EditorToolbar
+        previewReady
+        workspaceGroupRef={{ current: { setLayout } } as never}
+      />,
       {
         managers: {
           providers: {
@@ -105,7 +165,10 @@ describe('<EditorToolbar>', () => {
     const editorManager = fakeEditorManager();
 
     renderWithProviders(
-      <EditorToolbar workspaceGroupRef={workspaceGroupRef as any} />,
+      <EditorToolbar
+        previewReady
+        workspaceGroupRef={workspaceGroupRef as any}
+      />,
       {
         managers: {
           editorManager: editorManager as any,
@@ -129,7 +192,10 @@ describe('<EditorToolbar>', () => {
     const editorManager = fakeEditorManager();
 
     renderWithProviders(
-      <EditorToolbar workspaceGroupRef={workspaceGroupRef as any} />,
+      <EditorToolbar
+        previewReady
+        workspaceGroupRef={workspaceGroupRef as any}
+      />,
       {
         managers: {
           editorManager: editorManager as any,
@@ -154,18 +220,21 @@ describe('<EditorToolbar>', () => {
     const setLayout = jest.fn();
     const ref = { current: { setLayout } };
 
-    renderWithProviders(<EditorToolbar workspaceGroupRef={ref as any} />, {
-      managers: {
-        editorManager: editorManager as any,
-        providers: {
-          bridge: null,
-          completion: null,
-          settings: null,
-          exportSettings: null,
-          commands: commands as any,
+    renderWithProviders(
+      <EditorToolbar previewReady workspaceGroupRef={ref as any} />,
+      {
+        managers: {
+          editorManager: editorManager as any,
+          providers: {
+            bridge: null,
+            completion: null,
+            settings: null,
+            exportSettings: null,
+            commands: commands as any,
+          },
         },
       },
-    });
+    );
 
     fireEvent.click(screen.getByTitle('toolbar:reset_split'));
     expect(setLayout).toHaveBeenCalledWith({
@@ -179,7 +248,10 @@ describe('<EditorToolbar>', () => {
     const editorManager = fakeEditorManager();
 
     renderWithProviders(
-      <EditorToolbar workspaceGroupRef={workspaceGroupRef as any} />,
+      <EditorToolbar
+        previewReady
+        workspaceGroupRef={workspaceGroupRef as any}
+      />,
       {
         managers: {
           editorManager: editorManager as any,
@@ -200,7 +272,10 @@ describe('<EditorToolbar>', () => {
   it('groups Go with programming languages and inserts a go fence from the menu', async () => {
     const commands = fakeCommandProvider();
     renderWithProviders(
-      <EditorToolbar workspaceGroupRef={workspaceGroupRef as never} />,
+      <EditorToolbar
+        previewReady
+        workspaceGroupRef={workspaceGroupRef as never}
+      />,
       {
         managers: {
           providers: {

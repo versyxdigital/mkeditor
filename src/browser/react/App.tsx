@@ -130,6 +130,7 @@ export const App: React.FC<AppProps> = ({
   registerSetManagers,
 }) => {
   const [managers, setManagers] = React.useState<Managers>(initialManagers);
+  const [previewReady, setPreviewReady] = React.useState(false);
 
   // Hand the setter to the composition root during the first render — i.e.
   // before any child effect runs (in particular <EditorHost>'s useEffect,
@@ -170,9 +171,11 @@ export const App: React.FC<AppProps> = ({
                             <TabBar />
                             <Shell
                               onEditorReady={onEditorReady}
+                              onPreviewReadyChange={setPreviewReady}
                               workspaceGroupRef={workspaceGroupRef}
                             />
                             <EditorToolbar
+                              previewReady={previewReady}
                               workspaceGroupRef={workspaceGroupRef}
                             />
                             <BottomToolbarRight />
@@ -448,8 +451,9 @@ const LazyModals: React.FC = () => {
  */
 export const Shell: React.FC<{
   onEditorReady?: () => void;
+  onPreviewReadyChange?: (ready: boolean) => void;
   workspaceGroupRef: React.RefObject<GroupImperativeHandle | null>;
-}> = ({ onEditorReady, workspaceGroupRef }) => {
+}> = ({ onEditorReady, onPreviewReadyChange, workspaceGroupRef }) => {
   const {
     sidebarOpen,
     rightSidebarOpen,
@@ -519,6 +523,7 @@ export const Shell: React.FC<{
             <Workspace
               groupRef={workspaceGroupRef}
               onEditorReady={onEditorReady}
+              onPreviewReadyChange={onPreviewReadyChange}
             />
           </div>
         </div>

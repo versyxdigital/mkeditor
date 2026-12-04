@@ -66,6 +66,16 @@ async function until(check, message = phase) {
   throw new Error(`Timed out: ${message}`);
 }
 
+async function reloadAcceptingBeforeUnload(target) {
+  const accept = (dialog) => dialog.accept();
+  target.once('dialog', accept);
+  try {
+    await target.reload();
+  } finally {
+    target.off('dialog', accept);
+  }
+}
+
 async function build() {
   if (process.argv.includes('--skip-build')) {
     assert.ok(
@@ -1017,8 +1027,7 @@ async function providerChecks(provider, origin) {
     async () => {
       draft = `# Final unload ${provider}\n\nTyped immediately before reload.\n`;
       await edit(draft);
-      page.once('dialog', (dialog) => dialog.accept());
-      await page.reload();
+      await reloadAcceptingBeforeUnload(page);
       await page.locator('.monaco-editor').first().waitFor();
       await checkDraft(draft);
       const stored = await page.evaluate(() =>
@@ -1142,8 +1151,7 @@ async function providerChecks(provider, origin) {
         ).remote.document.content;
       });
       assert.equal(pagehideContent.replace(/\r\n/g, '\n'), draft);
-      page.once('dialog', (dialog) => dialog.accept());
-      await page.reload();
+      await reloadAcceptingBeforeUnload(page);
       await page.locator('.monaco-editor').first().waitFor();
       await checkDraft(draft);
     },
@@ -1214,8 +1222,7 @@ async function providerChecks(provider, origin) {
               .session,
         ),
       );
-      page.once('dialog', (dialog) => dialog.accept());
-      await page.reload();
+      await reloadAcceptingBeforeUnload(page);
       await page.locator('.monaco-editor').first().waitFor();
       assert.equal(
         await page.locator('#editor-tabs li[data-path^="cloud-"]').count(),

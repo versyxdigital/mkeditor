@@ -1,6 +1,7 @@
 import { HTMLExporter } from '../src/browser/core/HTMLExporter';
 import { exportSettings } from '../src/browser/config';
 import { Markdown } from '../src/browser/core/Markdown';
+import { taskCheckboxAttribute } from '../src/browser/extensions/renderer/TaskList';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -22,8 +23,14 @@ describe('standalone document export', () => {
   it.each([true, false])(
     'preserves native task checkboxes in exported HTML (styles=%s)',
     async (withStyles) => {
-      const content = `<div id="preview-content">${Markdown.render('- [ ] Pending\n- [x] Done')}</div>`;
-      const html = await HTMLExporter.prepareHTML(content, {
+      const preview = document.createElement('div');
+      preview.id = 'preview-content';
+      preview.innerHTML = Markdown.render('- [ ] Pending\n- [x] Done', {
+        registerTaskCheckbox: () => 'from-preview',
+      });
+      for (const input of preview.querySelectorAll<HTMLInputElement>('input'))
+        input.disabled = false;
+      const html = await HTMLExporter.prepareHTML(preview.outerHTML, {
         ...exportSettings,
         withStyles,
       });
@@ -37,6 +44,7 @@ describe('standalone document export', () => {
       expect(done.checked).toBe(true);
       expect(done.getAttribute('aria-label')).toBe('Done');
       expect(doc.querySelector('[data-line-start]')).toBeNull();
+      expect(doc.querySelector(`[${taskCheckboxAttribute}]`)).toBeNull();
       expect(done.closest('li')?.classList.contains('task-list-item')).toBe(
         withStyles,
       );

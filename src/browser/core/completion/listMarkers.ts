@@ -1,4 +1,5 @@
 import type { editor } from 'monaco-editor';
+import { markdownColumnAfter, taskMarkerPrefix } from '../../markdownSyntax';
 
 /**
  * Auto-continue list markers.
@@ -20,11 +21,21 @@ export const autoContinueListMarkers = (
     if (nextPrefix) {
       const selection = mkeditor?.getSelection();
       if (selection) {
+        const column = selection.positionColumn;
+        // Nested task prefixes include their own indentation. Replace any
+        // indentation Monaco inserted for Enter so it is only applied once.
+        const replaceIndent =
+          /^[ \t]/.test(nextPrefix) &&
+          /^[ \t]*$/.test(
+            model
+              .getLineContent(selection.positionLineNumber)
+              .slice(0, column - 1),
+          );
         const insertRange = {
           startLineNumber: selection.positionLineNumber,
-          startColumn: selection.positionColumn,
+          startColumn: replaceIndent ? 1 : column,
           endLineNumber: selection.positionLineNumber,
-          endColumn: selection.positionColumn,
+          endColumn: column,
         };
 
         mkeditor?.executeEdits('mkeditor:auto-list', [
@@ -40,17 +51,21 @@ export const autoContinueListMarkers = (
 };
 
 /**
- * Determine the next list prefix (e.g. "2. ", "- ") based on previous line.
+ * Determine the next list prefix from the previous line, including the
+ * indentation of a continued task.
  *
  * @param line - the line content
  * @returns
  */
 export const getNextListPrefix = (line: string): string | null => {
-  // Checkbox list (e.g. "- [ ] item" or "- [x] item") -> continue with unchecked box
-  const checkbox = line.match(/^(\s*)([-+*])\s+\[[ xX]\](?:\s+|$)/);
-  if (checkbox) {
-    const marker = checkbox[2];
-    return `${marker} [ ] `;
+  const taskBullet = /^([ \t]*)([-+*])([ \t]+)/.exec(line);
+  if (taskBullet && taskMarkerPrefix.test(line.slice(taskBullet[0].length))) {
+    const [, indent, marker, padding] = taskBullet;
+    const markerEndColumn = markdownColumnAfter(indent) + marker.length;
+    // Markdown treats padding beyond four columns as indented code.
+    if (markdownColumnAfter(padding, markerEndColumn) - markerEndColumn <= 4) {
+      return `${indent}${marker} [ ] `;
+    }
   }
 
   // Unordered lists: preserve the same marker the user used

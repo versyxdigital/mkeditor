@@ -141,8 +141,15 @@ export class WebFileBridge implements ContextBridgeAPI {
     (state) => this.emit('from:cloud:state', state),
     { beforeDispose: () => this.emit('from:session:flush-request') },
   );
-  private readonly beforeUnload = () => {
+  private sessionCheckpointWritten = false;
+  private shouldConfirmUnload?: (checkpointWritten: boolean) => boolean;
+  private readonly beforeUnload = (event?: BeforeUnloadEvent) => {
+    this.sessionCheckpointWritten = false;
     this.emit('from:session:flush-request');
+    if (event && this.shouldConfirmUnload?.(this.sessionCheckpointWritten)) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
   };
 
   private readonly visibilityChanged = () => {
@@ -153,6 +160,7 @@ export class WebFileBridge implements ContextBridgeAPI {
     this.cloud.dispose();
     window.removeEventListener('beforeunload', this.beforeUnload);
     document.removeEventListener('visibilitychange', this.visibilityChanged);
+    this.shouldConfirmUnload = undefined;
     this.listeners.clear();
   }
 
@@ -221,11 +229,15 @@ export class WebFileBridge implements ContextBridgeAPI {
       case 'to:pdf:export':
         HTMLExporter.pdfWebExport(data.content);
         break;
-      case 'to:session:save':
+      case 'to:session:save': {
+        const result = this.persistSession(data as SessionPayload);
+        this.sessionCheckpointWritten =
+          result === 'written' || result === 'recovery-written';
         this.emit('from:session:saved', {
-          ok: this.persistSession(data as SessionPayload),
+          ok: result === 'written' || result === 'skipped',
         });
         break;
+      }
       case 'to:session:clear':
         void this.clearSession();
         break;
@@ -320,10 +332,13 @@ export class WebFileBridge implements ContextBridgeAPI {
    * `beforeunload` flush listener so the final cursor/tab state lands
    * in localStorage before the page goes away.
    */
-  public async bootstrap(): Promise<void> {
+  public async bootstrap(
+    shouldConfirmUnload?: (checkpointWritten: boolean) => boolean,
+  ): Promise<void> {
+    this.shouldConfirmUnload = shouldConfirmUnload;
+    this.installBeforeUnloadFlush();
     await this.restoreWorkspace(false);
     await this.shipSessionRestore();
-    this.installBeforeUnloadFlush();
   }
 
   private localCheckpointId(): string | undefined {
@@ -347,20 +362,23 @@ export class WebFileBridge implements ContextBridgeAPI {
    * a `beforeunload` flush. Any error (quota exceeded, storage
    * disabled) is logged and swallowed; the renderer keeps running.
    */
-  private persistSession(payload: SessionPayload): boolean {
-    if (payload.restoreEnabled === false) return true;
+  private persistSession(
+    payload: SessionPayload,
+  ): 'written' | 'recovery-written' | 'skipped' | 'failed' {
+    if (payload.restoreEnabled === false) return 'skipped';
     const tabs = payload.tabs.filter(
       (tab) => !tab.remote && !isRemotePath(tab.path),
     );
     let stage: 'local-checkpoint' | 'cloud-checkpoint' | 'local-session' =
       'local-checkpoint';
+    let previousCheckpointId: string | undefined;
     try {
       // Synchronous browser checkpoints also complete during beforeunload.
       // Credentials are held separately in memory and never enter this record.
       const checkpointTabs = payload.tabs.filter(
         (tab) => !isRemotePath(tab.path) || Boolean(tab.remote),
       );
-      const previousCheckpointId = this.localCheckpointId();
+      previousCheckpointId = this.localCheckpointId();
       stage = 'cloud-checkpoint';
       if (
         !this.cloud.saveSessionSync(
@@ -376,7 +394,7 @@ export class WebFileBridge implements ContextBridgeAPI {
           previousCheckpointId,
         )
       )
-        return true;
+        return 'skipped';
       stage = 'local-session';
       localStorage.setItem(
         LS_KEY_SESSION,
@@ -391,13 +409,23 @@ export class WebFileBridge implements ContextBridgeAPI {
           assistant: payload.assistant,
         }),
       );
-      return true;
+      return 'written';
     } catch (error) {
       logger?.error('WebFileBridge.persistSession', {
         stage,
         ...sessionSaveErrorDetails(error),
       });
-      return false;
+      if (stage === 'local-session' && this.cloud.checkpointHasRecoveryCopy) {
+        try {
+          // Restore can use the recovery copy while this local generation
+          // is still its predecessor.
+          if (this.localCheckpointId() === previousCheckpointId)
+            return 'recovery-written';
+        } catch {
+          // An unreadable local record cannot confirm the fallback.
+        }
+      }
+      return 'failed';
     }
   }
 
@@ -608,7 +636,7 @@ export class WebFileBridge implements ContextBridgeAPI {
         workspaceRoot: payload?.workspaceRoot ?? null,
       };
       // Do not delete the only durable copy until its replacement is saved.
-      if (!this.persistSession(payload)) return payload;
+      if (this.persistSession(payload) !== 'written') return payload;
     }
 
     try {
@@ -623,8 +651,8 @@ export class WebFileBridge implements ContextBridgeAPI {
    * Install the beforeunload flush listener. Mirrors desktop's
    * `before-quit` hook: emits `from:session:flush-request` so
    * BridgeListeners synchronously serializes + sends one final
-   * `to:session:save`. localStorage writes are synchronous, so by
-   * the time `beforeunload` returns, the session is on disk.
+   * `to:session:save`. The synchronous localStorage write lets the
+   * unload handler check whether the final checkpoint was written.
    */
   private installBeforeUnloadFlush(): void {
     if (typeof window === 'undefined' || this.beforeUnloadInstalled) return;

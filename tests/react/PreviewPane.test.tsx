@@ -1,8 +1,12 @@
 import * as React from 'react';
-import { act, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
+import { EditorManager } from '../../src/browser/core/EditorManager';
+import { EditorDispatcher } from '../../src/browser/events/EditorDispatcher';
+import type { FileManager } from '../../src/browser/core/FileManager';
 import { PreviewPane } from '../../src/browser/react/components/PreviewPane';
 import { renderMermaidDiagrams } from '../../src/browser/mermaid';
+import { t } from '../../src/browser/i18n';
 import {
   renderWithProviders,
   fakeDispatcher,
@@ -35,7 +39,315 @@ jest.mock('../../src/browser/mermaid', () => ({
   renderMermaidDiagrams: jest.fn(async () => {}),
 }));
 
+jest.mock('../../src/browser/assets/intro', () => ({
+  welcomeMarkdown: '# Welcome',
+}));
+
+jest.mock('../../src/browser/i18n', () => ({
+  ...jest.requireActual('../../src/browser/i18n'),
+  t: jest.fn((key: string) => key),
+}));
+
 describe('<PreviewPane>', () => {
+  it('edits the current marker and ignores raw or stale checkboxes', async () => {
+    const { Markdown } = require('../../src/browser/core/Markdown');
+    const actual = jest.requireActual<
+      typeof import('../../src/browser/core/Markdown')
+    >('../../src/browser/core/Markdown');
+    const renderer = Markdown.render as jest.Mock;
+    const previousRender = renderer.getMockImplementation()!;
+    renderer.mockImplementation(actual.Markdown.render.bind(actual.Markdown));
+    try {
+      const documentFor = (marker: string) =>
+        [
+          '<details>',
+          '<summary>Checklist</summary>',
+          '',
+          `- ${marker} Task`,
+          '- []',
+          '',
+          '<input type="checkbox" aria-label="Raw" data-mkeditor-task-checkbox="fake-0">',
+          '</details>',
+        ].join('\n');
+      let source = documentFor('[]');
+      let version = 1;
+      const replaceSource = (text: string) => {
+        source = text;
+        version++;
+      };
+
+      const offsetAt = (lineNumber: number, column: number) =>
+        source
+          .split('\n')
+          .slice(0, lineNumber - 1)
+          .reduce((offset, line) => offset + line.length + 1, column - 1);
+      type Range = {
+        startLineNumber: number;
+        startColumn: number;
+        endColumn: number;
+      };
+      const dispatcher = new EditorDispatcher();
+      const editorManager = new EditorManager({ dispatcher });
+      const model = {
+        getVersionId: () => version,
+
+        getValueInRange: (range: Range) =>
+          source.slice(
+            offsetAt(range.startLineNumber, range.startColumn),
+            offsetAt(range.startLineNumber, range.endColumn),
+          ),
+
+        undo: jest.fn(() => replaceSource(documentFor('[]'))),
+        redo: jest.fn(() => replaceSource(documentFor('[X]'))),
+      };
+      let activeModel = model;
+      let readOnly = false;
+      const path = 'C:/workspace/tasks.md';
+      const diff = {
+        path: 'diff://task-review',
+        name: 'Diff',
+        kind: 'diff' as const,
+      };
+      const files = fakeFileManager({
+        activeFile: path,
+        activeEditablePath: path,
+        tabs: [{ path, name: 'Tasks' }, diff],
+      });
+      const fileManager = {
+        ...files,
+        getDiffTab: (id: string) =>
+          id === diff.path ? { original: '', modified: '' } : undefined,
+      };
+      const pushUndoStop = jest.fn();
+      const executeEdits = jest.fn(
+        (
+          _origin: string,
+          [{ range, text }]: { range: Range; text: string }[],
+        ) => {
+          replaceSource(
+            source.slice(
+              0,
+              offsetAt(range.startLineNumber, range.startColumn),
+            ) +
+              text +
+              source.slice(offsetAt(range.startLineNumber, range.endColumn)),
+          );
+          return true;
+        },
+      );
+      Object.assign(editorManager, {
+        mkeditor: {
+          getModel: () => activeModel,
+
+          getValue: () => source,
+
+          getRawOptions: () => ({ readOnly }),
+          pushUndoStop,
+          executeEdits,
+        },
+      });
+      const view = renderWithProviders(<PreviewPane />, {
+        managers: {
+          dispatcher,
+          editorManager,
+          fileManager: fileManager as unknown as FileManager,
+        },
+      });
+      const summary = await view.findByText('Checklist');
+      const disclosure = summary.closest('details')!;
+      disclosure.open = true;
+      const task = await view.findByRole('checkbox', { name: 'Task' });
+      expect(task).toBeEnabled();
+      const initialRenderCount = renderer.mock.calls.length;
+      expect(
+        view.getByRole('checkbox', { name: 'app:task_checkbox' }),
+      ).toBeEnabled();
+      fireEvent.click(view.getByRole('checkbox', { name: 'Raw' }));
+      expect(executeEdits).not.toHaveBeenCalled();
+
+      task.focus();
+      fireEvent.click(task);
+      expect(source).toBe(documentFor('[X]'));
+      expect(executeEdits).toHaveBeenCalledTimes(1);
+      expect(pushUndoStop).toHaveBeenCalledTimes(2);
+      const checked = view.getByRole<HTMLInputElement>('checkbox', {
+        name: 'Task',
+      });
+      expect(checked.defaultChecked).toBe(true);
+      expect(checked).toHaveFocus();
+      expect(checked).toBe(task);
+      expect(checked.closest('details')).toBe(disclosure);
+      expect(disclosure.open).toBe(true);
+
+      expect(fireEvent.keyDown(task, { key: 'z', ctrlKey: true })).toBe(false);
+      expect(model.undo).toHaveBeenCalledTimes(1);
+      expect(task).not.toBeChecked();
+      expect(task).toHaveFocus();
+      expect(fireEvent.keyDown(task, { key: 'y', ctrlKey: true })).toBe(false);
+      expect(model.redo).toHaveBeenCalledTimes(1);
+      expect(task).toBeChecked();
+      expect(task).toHaveFocus();
+      expect(renderer).toHaveBeenCalledTimes(initialRenderCount);
+
+      // The editor has changed, but its debounced render has yet to run.
+      replaceSource(documentFor('[ ]'));
+      fireEvent.click(checked);
+      expect(executeEdits).toHaveBeenCalledTimes(1);
+      expect(view.getByRole('checkbox', { name: 'Task' })).not.toBeChecked();
+
+      replaceSource(documentFor('[x]'));
+      act(() => dispatcher.render());
+      const checkedAgain = view.getByRole('checkbox', { name: 'Task' });
+      expect(checkedAgain).toBeChecked();
+      fireEvent.click(checkedAgain);
+      expect(source).toBe(documentFor('[ ]'));
+
+      const pending = view.getByRole('checkbox', { name: 'Task' });
+      activeModel = { ...model };
+      fireEvent.click(pending);
+      expect(source).toBe(documentFor('[ ]'));
+      expect(executeEdits).toHaveBeenCalledTimes(2);
+      expect(pending).not.toBeChecked();
+
+      const pressed = view.getByRole('checkbox', { name: 'Task' });
+      const renderCount = renderer.mock.calls.length;
+      fireEvent.pointerDown(pressed);
+      activeModel = { ...model };
+      act(() => dispatcher.render());
+      const replacement = view.getByRole('checkbox', { name: 'Task' });
+      expect(replacement).not.toBe(pressed);
+      expect(replacement.closest('details')).toBe(disclosure);
+      expect(disclosure.open).toBe(true);
+      expect(renderer).toHaveBeenCalledTimes(renderCount);
+      fireEvent.pointerUp(pressed);
+      fireEvent.click(pressed);
+      expect(replacement).not.toBeChecked();
+      expect(executeEdits).toHaveBeenCalledTimes(2);
+
+      readOnly = true;
+      fireEvent.click(replacement);
+      expect(executeEdits).toHaveBeenCalledTimes(2);
+      expect(view.getByRole('checkbox', { name: 'Task' })).toBeDisabled();
+      readOnly = false;
+      act(() => dispatcher.render());
+      const editable = view.getByRole('checkbox', { name: 'Task' });
+      expect(editable).toBeEnabled();
+
+      act(() => {
+        files.activateFile(diff.path);
+        fireEvent.click(editable);
+      });
+      expect(source).toBe(documentFor('[ ]'));
+      expect(executeEdits).toHaveBeenCalledTimes(2);
+      expect(view.getByRole('checkbox', { name: 'Task' })).toBeDisabled();
+      act(() => files.activateFile(path));
+      expect(view.getByRole('checkbox', { name: 'Task' })).toBeEnabled();
+      replaceSource(documentFor('[X]').replace('] Task\n', '] Revised task\n'));
+      act(() => dispatcher.render());
+      expect(
+        view.getByRole('checkbox', { name: 'Revised task' }),
+      ).toBeChecked();
+      act(() => files.activateFile(diff.path));
+      expect(
+        view.getByRole('checkbox', { name: 'Revised task' }),
+      ).toBeDisabled();
+
+      act(() => files.activateFile(path));
+      const revised = view.getByRole('checkbox', { name: 'Revised task' });
+      revised.focus();
+      const reordered = source.replace(
+        '- [X] Revised task\n- []',
+        '- [] Another task\n- [X] Revised task',
+      );
+      model.undo.mockImplementationOnce(() => replaceSource(reordered));
+      expect(fireEvent.keyDown(revised, { key: 'z', ctrlKey: true })).toBe(
+        false,
+      );
+      const another = view.getByRole('checkbox', { name: 'Another task' });
+      expect(another).not.toHaveFocus();
+      expect(another).not.toBeChecked();
+
+      replaceSource('<label>\n\n- [] Labeled task\n\n</label>');
+      act(() => dispatcher.render());
+      const input = view.getByRole<HTMLInputElement>('checkbox', {
+        name: 'Labeled task',
+      });
+      const label = input.labels?.item(0);
+      expect(label?.control).toBe(input);
+      const labeledRenderCount = renderer.mock.calls.length;
+      fireEvent.pointerDown(label!);
+      activeModel = { ...model };
+      act(() => dispatcher.render());
+      const nextInput = view.getByRole<HTMLInputElement>('checkbox', {
+        name: 'Labeled task',
+      });
+      expect(nextInput.labels?.item(0)).not.toBe(label);
+      expect(renderer).toHaveBeenCalledTimes(labeledRenderCount);
+      fireEvent.pointerUp(label!);
+      fireEvent.click(label!);
+      expect(nextInput).not.toBeChecked();
+      expect(executeEdits).toHaveBeenCalledTimes(2);
+    } finally {
+      renderer.mockImplementation(previousRender);
+    }
+  });
+
+  it('translates unnamed tasks without rebuilding the preview or changing authored labels', async () => {
+    const { Markdown } = require('../../src/browser/core/Markdown');
+    const actual = jest.requireActual<
+      typeof import('../../src/browser/core/Markdown')
+    >('../../src/browser/core/Markdown');
+    const renderer = Markdown.render as jest.Mock;
+    renderer.mockClear();
+    renderer.mockImplementationOnce(
+      actual.Markdown.render.bind(actual.Markdown),
+    );
+    const translate = jest.mocked(t);
+    translate.mockImplementation((key) =>
+      key === 'app:task_checkbox' ? 'Task' : key,
+    );
+
+    try {
+      const source =
+        '<details>\n<summary>Checklist</summary>\n\n- [X]\n- [ ] Task\n\n</details>';
+      const taskEditor = {
+        model: {},
+        setChecked: jest.fn(),
+        editHistory: jest.fn(),
+      };
+      const view = renderWithProviders(<PreviewPane />, {
+        managers: {
+          editorManager: {
+            getValue: () => source,
+
+            captureTaskCheckboxEditor: () => taskEditor,
+          } as unknown as EditorManager,
+        },
+      });
+      const summary = await view.findByText('Checklist');
+      const details = summary.closest('details')!;
+      details.open = true;
+      const [unnamed, named] = view.getAllByRole('checkbox', { name: 'Task' });
+      unnamed.focus();
+
+      translate.mockImplementation((key) =>
+        key === 'app:task_checkbox' ? 'Tâche' : key,
+      );
+      view.rerender(<PreviewPane />);
+
+      await waitFor(() => expect(unnamed).toHaveAccessibleName('Tâche'));
+      expect(view.getByRole('checkbox', { name: 'Tâche' })).toBe(unnamed);
+      expect(view.getByRole('checkbox', { name: 'Task' })).toBe(named);
+      expect(unnamed).toBeChecked();
+      expect(named).not.toBeChecked();
+      expect(unnamed).toHaveFocus();
+      expect(details.open).toBe(true);
+      expect(renderer).toHaveBeenCalledTimes(1);
+    } finally {
+      translate.mockImplementation((key) => key);
+    }
+  });
+
   it('sanitizes executable HTML in local web previews while preserving document markup', async () => {
     const { Markdown } = require('../../src/browser/core/Markdown');
     (Markdown.render as jest.Mock).mockReturnValueOnce(
@@ -125,6 +437,53 @@ describe('<PreviewPane>', () => {
       'https://example.test',
     );
   });
+
+  it('uses the active model’s rendering rules before the tab snapshot changes', async () => {
+    const {
+      renderAssistantMarkdown,
+    } = require('../../src/browser/core/Markdown');
+    const actual = jest.requireActual<
+      typeof import('../../src/browser/core/Markdown')
+    >('../../src/browser/core/Markdown');
+    const remoteRenderer = renderAssistantMarkdown as jest.Mock;
+    const previousRender = remoteRenderer.getMockImplementation()!;
+    remoteRenderer.mockImplementation(actual.renderAssistantMarkdown);
+    try {
+      const source = '<mark>Markup probe</mark>';
+      let documentPath = 'C:/work/local.md';
+      const files = fakeFileManager({ activeFile: documentPath });
+      const fileManager = {
+        ...files,
+        getActiveDocumentPath: () => documentPath,
+      };
+      const dispatcher = new EditorDispatcher();
+      const { container } = renderWithProviders(<PreviewPane />, {
+        managers: {
+          mode: 'desktop',
+          dispatcher,
+          fileManager: fileManager as unknown as FileManager,
+          editorManager: { getValue: () => source } as EditorManager,
+        },
+      });
+      await waitFor(() =>
+        expect(container.querySelector('mark')).toHaveTextContent(
+          'Markup probe',
+        ),
+      );
+
+      // FileManager swaps the model and dispatches before publishing the tab.
+      documentPath = 'cloud-drive://connection/account/id';
+      act(() => dispatcher.render());
+      expect(files.getSnapshot().activeFile).toBe('C:/work/local.md');
+      expect(container.querySelector('mark')).toBeNull();
+      expect(container.querySelector('#preview-content')).toHaveTextContent(
+        source,
+      );
+    } finally {
+      remoteRenderer.mockImplementation(previousRender);
+    }
+  });
+
   it('reuses unchanged Markdown and DOM across duplicate render events', async () => {
     const { Markdown } = require('../../src/browser/core/Markdown');
     const renderer = Markdown.render as jest.Mock;
@@ -161,13 +520,18 @@ describe('<PreviewPane>', () => {
     renderer.mockClear();
     renderer.mockReturnValueOnce('<img src="logo.png">');
     const dispatcher = fakeDispatcher();
-    const files = fakeFileManager({ activeFile: 'C:/work/first/readme.md' });
+    let editablePath = 'C:/work/first/readme.md';
+    const files = fakeFileManager({ activeFile: editablePath });
+    const fileManager = {
+      ...files,
+      getActiveEditablePath: () => editablePath,
+    };
     const { container } = renderWithProviders(<PreviewPane />, {
       managers: {
         mode: 'desktop',
         dispatcher: dispatcher as any,
         editorManager: { getValue: () => '![logo](logo.png)' } as any,
-        fileManager: files as any,
+        fileManager: fileManager as unknown as FileManager,
         fileTreeManager: fakeFileTreeManager({ treeRoot: 'C:/work' }) as any,
       },
     });
@@ -177,13 +541,13 @@ describe('<PreviewPane>', () => {
       ),
     );
     act(() => {
-      files.activateFile('C:/work/second/readme.md');
+      editablePath = 'C:/work/second/readme.md';
+      dispatcher.render();
     });
-    await waitFor(() =>
-      expect(container.querySelector('img')?.getAttribute('src')).toBe(
-        'file:///C:/work/second/logo.png',
-      ),
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      'file:///C:/work/second/logo.png',
     );
+    act(() => files.activateFile(editablePath));
     expect(renderer).toHaveBeenCalledTimes(1);
   });
 
@@ -244,30 +608,40 @@ describe('<PreviewPane>', () => {
     }
   });
 
-  it('renders the initial markdown after the lazy Markdown chunk loads', async () => {
+  it('reports readiness after rendering the initial editor model', async () => {
     const dispatcher = fakeDispatcher();
+    const onReadyChange = jest.fn();
     const editorManager = {
       getValue: jest.fn(() => '# Hello'),
-      getMkEditor: jest.fn(),
+      getMkEditor: jest.fn(() => ({ getModel: () => ({}) })),
       layout: jest.fn(),
       resetContent: jest.fn(),
       providers: {} as any,
     };
 
-    const { container } = renderWithProviders(<PreviewPane />, {
-      managers: {
-        dispatcher: dispatcher as any,
-        editorManager: editorManager as any,
+    const { container, unmount } = renderWithProviders(
+      <PreviewPane onReadyChange={onReadyChange} />,
+      {
+        managers: {
+          dispatcher: dispatcher as any,
+          editorManager: editorManager as any,
+        },
       },
-    });
+    );
 
     const content = container.querySelector('#preview-content');
+    expect(onReadyChange).not.toHaveBeenCalled();
 
     // The dynamic `import()` in PreviewPane resolves on a microtask;
     // wait for the first render to land.
     await waitFor(() => {
       expect(content?.innerHTML).toBe('<article># Hello</article>');
+      expect(onReadyChange.mock.calls).toEqual([[true]]);
     });
+    act(() => dispatcher.render());
+    expect(onReadyChange.mock.calls).toEqual([[true]]);
+    unmount();
+    expect(onReadyChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it('rewrites a relative <img> src to a file:// URL rooted at the active file directory (desktop)', async () => {

@@ -2,6 +2,10 @@ import {
   Markdown,
   renderAssistantMarkdown,
 } from '../src/browser/core/Markdown';
+import {
+  taskCheckboxAttribute,
+  type TaskCheckbox,
+} from '../src/browser/extensions/renderer/TaskList';
 
 describe.each([
   ['local documents', Markdown.render.bind(Markdown)],
@@ -55,6 +59,22 @@ describe.each([
     ).toBe(true);
   });
 
+  it('includes math and rendered image descriptions in task names', () => {
+    const source = [
+      '- [] $x^2$',
+      '- [] Calculate $y^3$',
+      '- [X] ![**Example** &amp; sample](https://example.test/example.png)',
+      '- []',
+    ].join('\n');
+    const doc = new DOMParser().parseFromString(render(source), 'text/html');
+    const names = [...doc.querySelectorAll('input')].map((box) =>
+      box.getAttribute('aria-label'),
+    );
+
+    expect(names).toEqual(['x^2', 'Calculate y^3', 'Example & sample', null]);
+    expect(doc.querySelector('img')?.alt).toBe(names[2]);
+  });
+
   it('leaves literal markers in prose, code, escaped text and links', () => {
     const source = [
       '[ ] In a paragraph',
@@ -80,6 +100,65 @@ describe.each([
 });
 
 describe('document Markdown', () => {
+  it.each(['[x]', '[X]', '[]'])(
+    'registers the task marker after an identical %s inside a footnote label',
+    (marker) => {
+      const footnote = `[^task${marker}`;
+      const prefix = `${footnote}: - `;
+      const source = `See the note${footnote}.\n\n${prefix}${marker} Review ${marker}`;
+      const tasks: TaskCheckbox[] = [];
+      const html = renderAssistantMarkdown(source, {
+        chat: { documentId: 'task-footnote' },
+        registerTaskCheckbox: (task: TaskCheckbox) => String(tasks.push(task)),
+      });
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+
+      expect(doc.querySelector('sup.footnote-ref')).not.toBeNull();
+      expect(
+        doc.querySelector(`input[${taskCheckboxAttribute}]`),
+      ).not.toBeNull();
+      expect(tasks).toEqual([
+        { lineNumber: 3, column: prefix.length + 1, marker },
+      ]);
+    },
+  );
+
+  it('registers exact task markers in quoted, nested, and continued list items', () => {
+    const source = [
+      '> 3. [x] First [x]',
+      '>',
+      '>    - [] Inner',
+      '',
+      '-',
+      '  [ ] Next line',
+      '',
+      '- [](https://example.com)',
+    ].join('\r\n');
+    const tasks: TaskCheckbox[] = [];
+    const html = Markdown.render(source, {
+      registerTaskCheckbox: (task: TaskCheckbox) => {
+        tasks.push(task);
+        return String(tasks.length);
+      },
+    });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+
+    expect(tasks).toEqual([
+      { lineNumber: 1, column: 6, marker: '[x]' },
+      { lineNumber: 3, column: 8, marker: '[]' },
+      { lineNumber: 6, column: 3, marker: '[ ]' },
+    ]);
+    expect(
+      [
+        ...doc.querySelectorAll<HTMLInputElement>(`[${taskCheckboxAttribute}]`),
+      ].map((input) => [input.checked, input.disabled]),
+    ).toEqual([
+      [true, true],
+      [false, true],
+      [false, true],
+    ]);
+  });
+
   it('renders Setext headings with the same heading elements and scroll metadata as ATX headings', () => {
     const source = 'Title\n=====\n\nSubtitle\n-----\n\n# ATX title\n\n---';
     for (const render of [

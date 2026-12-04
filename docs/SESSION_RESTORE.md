@@ -34,6 +34,8 @@ Run `npm run test:drive-recovery` after building for isolated Playwright normal-
 | Crash resilience | Atomic write covers truncation. Worst-case loss after crash: cursor pos for the at-crash active tab (everything else was captured on switch-out).                                                                                                    |
 | State ownership  | `FileManager.serializeSession()` / `restoreSession(payload)` own the data shape; main-process `AppSession` owns disk I/O; web-mode equivalent in `WebFileBridge`. **No React file knows the session schema.**                                        |
 
+Named local files reopen from their saved contents. When one has unsaved edits, the web app requests the browser's leave-page confirmation so the user can stay and save. It also requests confirmation for dirty drafts when the session checkpoint is skipped or fails.
+
 ### State ownership rule
 
 > **Managers own session data and IPC. React owns nothing about session restore.**

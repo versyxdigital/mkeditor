@@ -3,7 +3,7 @@
   "productName": "MKEditor",
   "version": "5.2.1",
   "engines": {
-    "node": "^24.0.0"
+    "node": "^24.0.0 || ^26.0.0"
   },
   "license": "MIT",
   "author": "Chris Rowles <christopher.rowles@outlook.com>",

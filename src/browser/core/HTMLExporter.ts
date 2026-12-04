@@ -1,5 +1,6 @@
 import { dom } from '../dom';
 import { exportSettings as defaults } from '../config';
+import { taskCheckboxAttribute } from '../extensions/renderer/TaskList';
 import { markdownStylesheet } from '../markdownStyles';
 import type { ExportSettings } from '../interfaces/Editor';
 import { logger } from '../util';
@@ -224,8 +225,7 @@ export class HTMLExporter {
    */
   static sanitizeHTML(document: Document) {
     const metadata = dom.meta.scroll.line;
-    // One traversal rather than rescanning large exported documents for
-    // each marker. Keep user-authored classes and attributes intact.
+    // Keep user-authored classes and attributes when removing preview metadata.
     const elements = document.querySelectorAll(
       `[${metadata.start}],[${metadata.end}],.${metadata.class}`,
     );
@@ -235,6 +235,13 @@ export class HTMLExporter {
       element.classList.remove(metadata.class);
       if (element.getAttribute('class') === '')
         element.removeAttribute('class');
+    }
+
+    for (const input of document.querySelectorAll<HTMLInputElement>(
+      `input[type="checkbox"][${taskCheckboxAttribute}]`,
+    )) {
+      input.disabled = true;
+      input.removeAttribute(taskCheckboxAttribute);
     }
 
     // Return the sanitized HTML
