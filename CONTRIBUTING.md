@@ -6,7 +6,7 @@ Contirbutions to MKEditor are welcomed. This document outlines how to build the 
 
 If you would like to build from source, please follow the steps below:
 
-Use Node.js 24.x. The `.nvmrc` file selects this major version for local version managers, CI and release builds. Dependency installations should use the checked-in lockfile. Fully quit a running development instance before updating Electron: Windows locks its installed runtime files while the app is open. Electron downloads its native runtime on first launch; `npm exec --no -- install-electron` can prepare it explicitly.
+Use Node.js 26.x. The `.nvmrc` file selects this major version for local version managers, CI and release builds. Dependency installations should use the checked-in lockfile. Fully quit a running development instance before updating Electron: Windows locks its installed runtime files while the app is open. Electron downloads its native runtime on first launch; `npm exec --no -- install-electron` can prepare it explicitly.
 
 1. Clone the repository:
 

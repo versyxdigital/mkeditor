@@ -696,6 +696,7 @@ The defaults live in [AppSettings.settings](../src/app/lib/AppSettings.ts:31) (m
 | 4     | [ImageStyle](../src/browser/extensions/renderer/ImageStyle.ts) | Adds `img-fluid` to `<img>`.                                                                                                                                              |
 | 5     | [TableStyle](../src/browser/extensions/renderer/TableStyle.ts) | Adds `table table-sm table-bordered table-striped` to `<table>`.                                                                                                          |
 | 6     | `@vscode/markdown-it-katex`                                    | LaTeX math, both inline (`$…$`) and block (`$$…$$`).                                                                                                                      |
+| 7     | [TaskList](../src/browser/extensions/renderer/TaskList.ts)     | Renders checked and unchecked task items in preview, exports and assistant chat.                                                                                          |
 | —     | `hljs.highlight` callback                                      | Highlight.js for fenced code blocks (languages registered eagerly).                                                                                                       |
 
 Custom extension protocol is described in [src/browser/extensions/README.md](../src/browser/extensions/README.md).

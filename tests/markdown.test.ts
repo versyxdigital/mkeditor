@@ -179,6 +179,125 @@ describe('renderAssistantMarkdown (AI Assistant P4)', () => {
   });
 });
 
+describe('task lists', () => {
+  it('renders consecutive standalone tasks in local and cloud documents', () => {
+    const source = '[]\n[x] Finished\n[ x ] Also finished\n[ ] Open';
+    for (const render of [
+      Markdown.render.bind(Markdown),
+      renderAssistantMarkdown,
+    ]) {
+      const document = new DOMParser().parseFromString(
+        render(source),
+        'text/html',
+      );
+      const items = document.querySelectorAll('ul > li');
+      const checkboxes = [
+        ...document.querySelectorAll<HTMLInputElement>(
+          'li > input[type="checkbox"]',
+        ),
+      ];
+      expect(checkboxes.map(({ checked }) => checked)).toEqual([
+        false,
+        true,
+        true,
+        false,
+      ]);
+      expect(checkboxes.every(({ disabled }) => disabled)).toBe(true);
+      expect([...items].map((item) => item.textContent?.trim())).toEqual([
+        '',
+        'Finished',
+        'Also finished',
+        'Open',
+      ]);
+      expect(items[2].getAttribute('data-line-start')).toBe('3');
+    }
+  });
+
+  it('keeps task text, formatting and source lines in nested and loose lists', () => {
+    const source = [
+      '- [] Write **draft**',
+      '- [x] Review [draft](https://example.test)',
+      '  - [ x ] Compare `examples`',
+      '- Ordinary item',
+      '',
+      '3. [X] Ship &quot;final&quot;',
+      '',
+      '   Release notes.',
+    ].join('\n');
+    const doc = new DOMParser().parseFromString(
+      Markdown.render(source),
+      'text/html',
+    );
+    const inputs = [
+      ...doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    expect(inputs.map(({ checked }) => checked)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect(inputs.map((input) => input.getAttribute('aria-label'))).toEqual([
+      'Write draft',
+      'Review draft',
+      'Compare examples',
+      'Ship "final"',
+    ]);
+    expect(doc.querySelector('li.task-list-item strong')?.textContent).toBe(
+      'draft',
+    );
+    expect(doc.querySelector('li.task-list-item a')?.getAttribute('href')).toBe(
+      'https://example.test',
+    );
+    expect(
+      doc.querySelector('ul ul > li')?.getAttribute('data-line-start'),
+    ).toBe('3');
+    expect(
+      doc
+        .querySelector('body > ul > li:last-child')
+        ?.classList.contains('task-list-item'),
+    ).toBe(false);
+    expect(doc.querySelector('ol')?.start).toBe(3);
+    expect(doc.querySelector('ol li > p:first-child > input')).toBe(inputs[3]);
+    expect(doc.querySelector('ol li > p:last-child')?.textContent).toBe(
+      'Release notes.',
+    );
+  });
+
+  it('preserves ordinary brackets, escaped markers, links and code', () => {
+    const source = [
+      'Use [] or [x] in prose.',
+      '',
+      '- \\[x] Escaped',
+      '- &#91;x] Entity',
+      '- `[x]` Inline code',
+      '- [x](https://example.test)',
+      '- [x][ref]',
+      '- [x]suffix',
+      '',
+      'Code example:',
+      '',
+      '    [x] Indented code',
+      '',
+      '```markdown',
+      '[x] Fenced code',
+      '```',
+      '',
+      '[ref]: https://example.test',
+    ].join('\n');
+    const doc = new DOMParser().parseFromString(
+      Markdown.render(source),
+      'text/html',
+    );
+    expect(doc.querySelector('input')).toBeNull();
+    expect(doc.querySelector('p')?.textContent).toBe('Use [] or [x] in prose.');
+    expect(doc.querySelectorAll('a')).toHaveLength(2);
+    expect(
+      [...doc.querySelectorAll('code')].map((code) => code.textContent?.trim()),
+    ).toEqual(['[x]', '[x] Indented code', '[x] Fenced code']);
+  });
+});
+
 describe('Markdown', () => {
   it('keeps fenced-code source line metadata on the codeblock wrapper', () => {
     const out = Markdown.render('paragraph\n\n```ts\nconst x = 1;\n```');

@@ -12,8 +12,7 @@ Markdown with _style_.
 Download for desktop or use it directly through your [browser](https://versyx.digital/mkeditor/web/). More documentation is available at the [website](https://versyx.digital/mkeditor/).
 
 <p>
-    <img src="https://versyxdigital.github.io/mkeditor/assets/screenshots/editor-dark.webp" alt="MKEditor dark mode" width="45%" style="display:inline-block; margin-right:10px;" />
-    <img src="https://versyxdigital.github.io/mkeditor/assets/img/editor-light.webp" alt="MKEditor light mode" width="45%" style="display:inline-block;" />
+    <img src="https://versyxdigital.github.io/mkeditor/assets/screenshots/editor-dark.webp" alt="MKEditor dark mode" />
 </p>
 
 ## Contents
@@ -23,6 +22,7 @@ Download for desktop or use it directly through your [browser](https://versyx.di
   - [Format code](#format-code)
   - [Draw diagrams](#draw-diagrams)
   - [Write math](#write-math)
+  - [Write task lists](#write-task-lists)
   - [Preview documents as you type](#preview-documents-as-you-type)
   - [Customize to your preference](#customize-to-your-preference)
   - [Export to HTML & PDF](#export-to-html--pdf)
@@ -81,6 +81,16 @@ $\sqrt{3x-1}+(1+x)^2$
 $\sqrt{3x-1}+(1+x)^2$
 
 MKEditor comes with full support for writing expressions with LaTeX!
+
+## Write task lists
+
+Use `[]` or `[ ]` for an unchecked task and `[x]` or `[ x ]` for a checked task.
+
+```markdown
+- [] Write a draft
+- [x] Review the draft
+- [ x ] Save a copy
+```
 
 ## Preview documents as you type
 

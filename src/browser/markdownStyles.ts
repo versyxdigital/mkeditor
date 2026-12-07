@@ -111,17 +111,37 @@ export const markdownStylesheet = `
 #preview-content li + li { margin-top: 0.25em; }
 #preview-content li > p  { margin-top: 16px; }
 
-/* Task list rows (markdown-it stamps an <input type=checkbox> at the
- * start of the li). Drop the bullet so the checkbox sits cleanly at
- * the start of the row. */
+/* Task checkboxes replace list markers in tight and loose lists. */
 #preview-content li.task-list-item,
 #preview-content li:has(> input[type='checkbox']) {
   list-style: none;
-  margin-left: -1.5em;
 }
-#preview-content li.task-list-item > input[type='checkbox'],
-#preview-content li > input[type='checkbox'] {
-  margin-right: 0.5em;
+#preview-content li > input[type='checkbox'],
+#preview-content li.task-list-item > p:first-child > input[type='checkbox'] {
+  margin-inline: -1.5em 0.5em;
+  vertical-align: middle;
+}
+
+#preview-content .task-list-checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 0.9em;
+  height: 0.9em;
+  margin-block: 0;
+  font-size: inherit;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 0.15em;
+}
+#preview-content .task-list-checkbox:checked::before {
+  content: '';
+  width: 0.28em;
+  height: 0.5em;
+  border: solid currentColor;
+  border-width: 0 0.12em 0.12em 0;
+  transform: translateY(-0.05em) rotate(45deg);
 }
 
 /* ===== Blockquote ===== */

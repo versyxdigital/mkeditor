@@ -95,7 +95,7 @@ test('safe HTML, alerts and emoji render without admitting arbitrary HTML or att
   expect(doc.querySelector('img[src="x"]')).toBeNull();
 });
 
-test('partial streams stay contained and chat extensions do not change document rendering', () => {
+test('partial streams stay contained and chat footnotes, emojis and HTML rules stay scoped to chat', () => {
   for (const source of [
     '<details>\n<summary>More</summary>\n\n**Partial',
     '<div>\n\npartial',
@@ -110,7 +110,10 @@ test('partial streams stay contained and chat extensions do not change document 
     Markdown.render('- [x] Plain\n\nnote[^n]\n\n[^n]: Text\n\n:smile:'),
     'text/html',
   );
-  expect(document.querySelector('input, .footnote-ref')).toBeNull();
+  expect(
+    document.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
+  ).toBe(true);
+  expect(document.querySelector('.footnote-ref')).toBeNull();
   expect(document.body.textContent).toContain(':smile:');
   expect(renderAssistantMarkdown('<sup>2</sup>')).toContain('&lt;sup&gt;');
 });

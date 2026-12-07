@@ -20,6 +20,24 @@ afterEach(() => {
 
 describe('standalone document export', () => {
   it.each([true, false])(
+    'keeps task checkbox states in exported HTML (styles=%s)',
+    async (withStyles) => {
+      const content = `<div id="preview-content">${Markdown.render('- [] Draft\n- [ x ] Review')}</div>`;
+      const html = await HTMLExporter.prepareHTML(content, {
+        ...exportSettings,
+        withStyles,
+      });
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const inputs = [
+        ...doc.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]'),
+      ];
+      expect(inputs.map(({ checked }) => checked)).toEqual([false, true]);
+      expect(inputs.every(({ disabled }) => disabled)).toBe(true);
+      expect(doc.querySelector('[data-line-start]')).toBeNull();
+    },
+  );
+
+  it.each([true, false])(
     'preserves Setext headings, paragraph joining and Go code in exports (styles=%s)',
     (withStyles) => {
       const source =

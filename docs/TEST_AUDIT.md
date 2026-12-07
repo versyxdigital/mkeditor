@@ -34,7 +34,7 @@ for the new enforcement rules.
   process and verifies that empty and early-return cases fail while an asserted
   case passes. It checks structured JSON results with terminal colours enabled
   and disabled; colour codes must not affect the outcome.
-- CI runs Node 24 on both Windows and Ubuntu, with shuffled test order. Jest
+- CI runs Node 26 on both Windows and Ubuntu, with shuffled test order. Jest
   reports the seed so failures can be reproduced with
   `npm test -- --runInBand --randomize --seed=<reported-seed> --showSeed`.
 - Assertions must check production behavior. Mocks should replace dependencies,
