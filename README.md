@@ -57,7 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
 })
 ```
 
-Syntax highlighting is supported for lots of languages!
+Use a language tag after the opening backticks to highlight a fenced code block. Supported tags include `bash`, `dockerfile`, `graphql`, `html`, `http`, `java`, `kotlin`, `lua`, `makefile`, `markdown`, `powershell`, `ruby`, `swift`, `toml`, and `ini`.
 
 ## Draw diagrams
 

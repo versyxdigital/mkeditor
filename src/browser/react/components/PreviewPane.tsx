@@ -17,10 +17,8 @@ import { useFileTree } from '../contexts/FileTreeContext';
 import { useManagers } from '../contexts/ManagersContext';
 import { useTranslation } from '../hooks/useTranslation';
 
-// Markdown.ts pulls in markdown-it, KaTeX, highlight.js core + 13
-// language modules — ~400 KB of code that isn't needed until the
-// preview renders its first frame. Dynamic-import it once on mount
-// so it lands in a separate chunk and stays out of the main bundle.
+// Load markdown-it, KaTeX, and the highlight.js grammars together when
+// the preview mounts so they stay out of the main bundle.
 type MarkdownAPI = { render: (source: string, remote?: boolean) => string };
 let markdownPromise: Promise<MarkdownAPI> | null = null;
 function loadMarkdown(): Promise<MarkdownAPI> {

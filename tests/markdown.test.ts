@@ -79,6 +79,49 @@ describe('document Markdown', () => {
       }
     },
   );
+
+  it.each([
+    ['bash', 'if true; then echo "$HOME"; fi', '.hljs-keyword', 'if'],
+    [
+      'dockerfile',
+      'FROM alpine\nRUN echo "hello"',
+      '.language-bash .hljs-built_in',
+      'echo',
+    ],
+    ['graphQL', 'query { viewer { id } }', '.hljs-keyword', 'query'],
+    ['html', '<p class="intro">Hello</p>', '.hljs-tag', '<p class="intro">'],
+    ['http', 'GET / HTTP/1.1\nHost: example.com', '.hljs-keyword', 'GET'],
+    ['java', 'public class Main {}', '.hljs-keyword', 'public'],
+    ['kotlin', 'fun main() {}', '.hljs-keyword', 'fun'],
+    ['lua', 'local name = "example"', '.hljs-keyword', 'local'],
+    ['makefile', 'build:\n\tgo build', '.hljs-section', 'build:'],
+    ['markdown', '# Heading', '.hljs-section', '# Heading'],
+    ['powershell', '$name = "example"', '.hljs-variable', '$name'],
+    ['ruby', 'def greet; end', '.hljs-keyword', 'def'],
+    ['swift', 'let name = "example"', '.hljs-keyword', 'let'],
+    ['toml', 'enabled = true', '.hljs-attr', 'enabled'],
+    ['ini', '[section]\nenabled = true', '.hljs-section', '[section]'],
+    ['sh', '$ echo "hello"\nhello', '.hljs-meta.prompt_', '$ '],
+  ])(
+    'highlights %s fences in document and assistant rendering',
+    (language, code, selector, highlightedText) => {
+      const source = `\`\`\`${language}\n${code}\n\`\`\``;
+      for (const render of [
+        Markdown.render.bind(Markdown),
+        renderAssistantMarkdown,
+      ]) {
+        const doc = new DOMParser().parseFromString(
+          render(source),
+          'text/html',
+        );
+        const block = doc.querySelector('pre code');
+        expect(block?.textContent).toBe(`${code}\n`);
+        expect(block?.querySelector(selector)?.textContent).toBe(
+          highlightedText,
+        );
+      }
+    },
+  );
 });
 
 describe('renderAssistantMarkdown (AI Assistant P4)', () => {

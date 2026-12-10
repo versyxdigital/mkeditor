@@ -1,19 +1,32 @@
 import hljs from 'highlight.js/lib/core';
 
 // Supported languages for markdown codeblocks
+import bash from 'highlight.js/lib/languages/bash';
 import c from 'highlight.js/lib/languages/c';
 import cpp from 'highlight.js/lib/languages/cpp';
+import csharp from 'highlight.js/lib/languages/csharp';
 import css from 'highlight.js/lib/languages/css';
 import diff from 'highlight.js/lib/languages/diff';
+import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import go from 'highlight.js/lib/languages/go';
-import csharp from 'highlight.js/lib/languages/csharp';
+import graphql from 'highlight.js/lib/languages/graphql';
+import http from 'highlight.js/lib/languages/http';
+import ini from 'highlight.js/lib/languages/ini';
+import java from 'highlight.js/lib/languages/java';
 import javascript from 'highlight.js/lib/languages/javascript';
 import json from 'highlight.js/lib/languages/json';
+import kotlin from 'highlight.js/lib/languages/kotlin';
+import lua from 'highlight.js/lib/languages/lua';
+import makefile from 'highlight.js/lib/languages/makefile';
+import markdown from 'highlight.js/lib/languages/markdown';
 import php from 'highlight.js/lib/languages/php';
+import powershell from 'highlight.js/lib/languages/powershell';
 import python from 'highlight.js/lib/languages/python';
+import ruby from 'highlight.js/lib/languages/ruby';
 import rust from 'highlight.js/lib/languages/rust';
 import shell from 'highlight.js/lib/languages/shell';
 import sql from 'highlight.js/lib/languages/sql';
+import swift from 'highlight.js/lib/languages/swift';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
@@ -46,9 +59,10 @@ hljs.registerAliases('ts', { languageName: 'typescript' });
 hljs.registerLanguage('python', python);
 hljs.registerAliases('py', { languageName: 'python' });
 
+hljs.registerLanguage('bash', bash);
 hljs.registerLanguage('shell', shell);
+// Keep sh fences using the shell-session grammar after Bash registers its aliases.
 hljs.registerAliases('sh', { languageName: 'shell' });
-hljs.registerAliases('bash', { languageName: 'shell' });
 
 hljs.registerLanguage('yaml', yaml);
 hljs.registerAliases('yml', { languageName: 'yaml' });
@@ -61,6 +75,18 @@ hljs.registerLanguage('csharp', csharp);
 hljs.registerLanguage('rust', rust);
 hljs.registerLanguage('cpp', cpp);
 hljs.registerLanguage('c', c);
+hljs.registerLanguage('dockerfile', dockerfile);
+hljs.registerLanguage('graphql', graphql);
+hljs.registerLanguage('http', http);
+hljs.registerLanguage('ini', ini);
+hljs.registerLanguage('java', java);
+hljs.registerLanguage('kotlin', kotlin);
+hljs.registerLanguage('lua', lua);
+hljs.registerLanguage('makefile', makefile);
+hljs.registerLanguage('markdown', markdown);
+hljs.registerLanguage('powershell', powershell);
+hljs.registerLanguage('ruby', ruby);
+hljs.registerLanguage('swift', swift);
 
 /** Languages that render as a "terminal" style (dark, traffic-light dots). */
 const terminalLanguages = new Set(['shell', 'sh', 'bash', 'zsh', 'powershell']);
@@ -77,12 +103,14 @@ const languageDisplayNames: Record<string, string> = {
   sh: 'Shell',
   bash: 'Bash',
   zsh: 'Zsh',
+  powershell: 'PowerShell',
   yaml: 'YAML',
   yml: 'YAML',
   json: 'JSON',
   php: 'PHP',
   sql: 'SQL',
   xml: 'XML',
+  html: 'HTML',
   csharp: 'C#',
   rust: 'Rust',
   cpp: 'C++',
@@ -92,6 +120,18 @@ const languageDisplayNames: Record<string, string> = {
   golang: 'Go',
   mermaid: 'Mermaid',
   c: 'C',
+  dockerfile: 'Dockerfile',
+  graphql: 'GraphQL',
+  http: 'HTTP',
+  ini: 'INI',
+  java: 'Java',
+  kotlin: 'Kotlin',
+  lua: 'Lua',
+  makefile: 'Makefile',
+  markdown: 'Markdown',
+  ruby: 'Ruby',
+  swift: 'Swift',
+  toml: 'TOML',
 };
 
 /** SVG copy icon shared between preview + export. */
@@ -113,9 +153,13 @@ function renderCodeblock(
   highlightedHtml: string,
   lang: string,
 ) {
-  const isTerminal = terminalLanguages.has(lang);
-  const label = Object.prototype.hasOwnProperty.call(languageDisplayNames, lang)
-    ? languageDisplayNames[lang]
+  const languageId = lang.toLowerCase();
+  const isTerminal = terminalLanguages.has(languageId);
+  const label = Object.prototype.hasOwnProperty.call(
+    languageDisplayNames,
+    languageId,
+  )
+    ? languageDisplayNames[languageId]
     : lang;
   const wrapperClasses = isTerminal
     ? 'md-codeblock md-codeblock--terminal'
