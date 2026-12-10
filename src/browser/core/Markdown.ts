@@ -1,16 +1,32 @@
 import hljs from 'highlight.js/lib/core';
 
 // Supported languages for markdown codeblocks
+import bash from 'highlight.js/lib/languages/bash';
 import c from 'highlight.js/lib/languages/c';
 import cpp from 'highlight.js/lib/languages/cpp';
 import csharp from 'highlight.js/lib/languages/csharp';
+import css from 'highlight.js/lib/languages/css';
+import diff from 'highlight.js/lib/languages/diff';
+import dockerfile from 'highlight.js/lib/languages/dockerfile';
+import go from 'highlight.js/lib/languages/go';
+import graphql from 'highlight.js/lib/languages/graphql';
+import http from 'highlight.js/lib/languages/http';
+import ini from 'highlight.js/lib/languages/ini';
+import java from 'highlight.js/lib/languages/java';
 import javascript from 'highlight.js/lib/languages/javascript';
 import json from 'highlight.js/lib/languages/json';
+import kotlin from 'highlight.js/lib/languages/kotlin';
+import lua from 'highlight.js/lib/languages/lua';
+import makefile from 'highlight.js/lib/languages/makefile';
+import markdown from 'highlight.js/lib/languages/markdown';
 import php from 'highlight.js/lib/languages/php';
+import powershell from 'highlight.js/lib/languages/powershell';
 import python from 'highlight.js/lib/languages/python';
+import ruby from 'highlight.js/lib/languages/ruby';
 import rust from 'highlight.js/lib/languages/rust';
 import shell from 'highlight.js/lib/languages/shell';
 import sql from 'highlight.js/lib/languages/sql';
+import swift from 'highlight.js/lib/languages/swift';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
@@ -22,8 +38,17 @@ import LineNumber from '../extensions/renderer/LineNumber';
 import LinkTarget from '../extensions/renderer/LinkTarget';
 import ImageStyle from '../extensions/renderer/ImageStyle';
 import TableStyle from '../extensions/renderer/TableStyle';
+import TaskList from '../extensions/renderer/TaskList';
+import AssistantFormatting, {
+  assistantFeatureRules,
+} from '../extensions/renderer/AssistantFormatting';
 
 import { logger } from '../util';
+
+hljs.registerLanguage('css', css);
+hljs.registerLanguage('diff', diff);
+hljs.registerLanguage('go', go);
+hljs.registerAliases('golang', { languageName: 'go' });
 
 hljs.registerLanguage('javascript', javascript);
 hljs.registerAliases('js', { languageName: 'javascript' });
@@ -34,9 +59,10 @@ hljs.registerAliases('ts', { languageName: 'typescript' });
 hljs.registerLanguage('python', python);
 hljs.registerAliases('py', { languageName: 'python' });
 
+hljs.registerLanguage('bash', bash);
 hljs.registerLanguage('shell', shell);
+// Keep sh fences using the shell-session grammar after Bash registers its aliases.
 hljs.registerAliases('sh', { languageName: 'shell' });
-hljs.registerAliases('bash', { languageName: 'shell' });
 
 hljs.registerLanguage('yaml', yaml);
 hljs.registerAliases('yml', { languageName: 'yaml' });
@@ -49,6 +75,18 @@ hljs.registerLanguage('csharp', csharp);
 hljs.registerLanguage('rust', rust);
 hljs.registerLanguage('cpp', cpp);
 hljs.registerLanguage('c', c);
+hljs.registerLanguage('dockerfile', dockerfile);
+hljs.registerLanguage('graphql', graphql);
+hljs.registerLanguage('http', http);
+hljs.registerLanguage('ini', ini);
+hljs.registerLanguage('java', java);
+hljs.registerLanguage('kotlin', kotlin);
+hljs.registerLanguage('lua', lua);
+hljs.registerLanguage('makefile', makefile);
+hljs.registerLanguage('markdown', markdown);
+hljs.registerLanguage('powershell', powershell);
+hljs.registerLanguage('ruby', ruby);
+hljs.registerLanguage('swift', swift);
 
 /** Languages that render as a "terminal" style (dark, traffic-light dots). */
 const terminalLanguages = new Set(['shell', 'sh', 'bash', 'zsh', 'powershell']);
@@ -65,16 +103,35 @@ const languageDisplayNames: Record<string, string> = {
   sh: 'Shell',
   bash: 'Bash',
   zsh: 'Zsh',
+  powershell: 'PowerShell',
   yaml: 'YAML',
   yml: 'YAML',
   json: 'JSON',
   php: 'PHP',
   sql: 'SQL',
   xml: 'XML',
+  html: 'HTML',
   csharp: 'C#',
   rust: 'Rust',
   cpp: 'C++',
+  css: 'CSS',
+  diff: 'Diff',
+  go: 'Go',
+  golang: 'Go',
+  mermaid: 'Mermaid',
   c: 'C',
+  dockerfile: 'Dockerfile',
+  graphql: 'GraphQL',
+  http: 'HTTP',
+  ini: 'INI',
+  java: 'Java',
+  kotlin: 'Kotlin',
+  lua: 'Lua',
+  makefile: 'Makefile',
+  markdown: 'Markdown',
+  ruby: 'Ruby',
+  swift: 'Swift',
+  toml: 'TOML',
 };
 
 /** SVG copy icon shared between preview + export. */
@@ -96,8 +153,14 @@ function renderCodeblock(
   highlightedHtml: string,
   lang: string,
 ) {
-  const isTerminal = terminalLanguages.has(lang);
-  const label = languageDisplayNames[lang] ?? (lang || '');
+  const languageId = lang.toLowerCase();
+  const isTerminal = terminalLanguages.has(languageId);
+  const label = Object.prototype.hasOwnProperty.call(
+    languageDisplayNames,
+    languageId,
+  )
+    ? languageDisplayNames[languageId]
+    : lang;
   const wrapperClasses = isTerminal
     ? 'md-codeblock md-codeblock--terminal'
     : 'md-codeblock';
@@ -109,7 +172,9 @@ function renderCodeblock(
   if (typeof btoa === 'function') {
     const bytes = new TextEncoder().encode(rawSource);
     let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
     sourceBase64 = btoa(binary);
   } else {
     sourceBase64 = Buffer.from(rawSource, 'utf-8').toString('base64');
@@ -120,7 +185,7 @@ function renderCodeblock(
       '<i></i><i></i><i></i></span>'
     : '';
   const langLabel = label
-    ? `<span class="md-codeblock-lang">${label}</span>`
+    ? `<span class="md-codeblock-lang">${Markdown.utils.escapeHtml(label)}</span>`
     : '';
 
   return (
@@ -141,7 +206,7 @@ function renderCodeblock(
  */
 const Markdown = new MarkdownIt({
   html: true,
-  breaks: true,
+  breaks: false,
   linkify: true,
   highlight: (str: string, lang: string): string => {
     const { escapeHtml } = Markdown.utils;
@@ -155,7 +220,7 @@ const Markdown = new MarkdownIt({
         return renderCodeblock(
           str,
           '<pre class="hljs"><code class="hljs language-' +
-            lang +
+            escapeHtml(lang) +
             '">' +
             code +
             '</code></pre>',
@@ -179,14 +244,33 @@ const Markdown = new MarkdownIt({
 // `<pre><code>` wrap when the returned string starts with `<pre`,
 // and our `renderCodeblock` wrapper starts with `<div>` so the body
 // would otherwise end up inside an extra outer <pre>.
-Markdown.renderer.rules.fence = (tokens, idx, options) => {
+Markdown.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
   const info = token.info ? Markdown.utils.unescapeAll(token.info).trim() : '';
   const langName = info ? info.split(/\s+/g)[0] : '';
 
   if (options.highlight) {
-    const out = options.highlight(token.content, langName, '');
-    if (out) return out + '\n';
+    let out = options.highlight(token.content, langName, '');
+    if (out) {
+      if (langName.toLowerCase() === 'mermaid')
+        token.attrSet('data-diagram', 'mermaid');
+      if (env?.assistantChat === true) {
+        if (typeof env.copyLabel === 'string') {
+          out = out.replace(
+            'aria-label="Copy code"',
+            `aria-label="${Markdown.utils.escapeHtml(env.copyLabel)}"`,
+          );
+        }
+      }
+      // The custom codeblock wrapper replaces markdown-it's fence output,
+      // so carry the token's scroll-sync attributes onto that wrapper.
+      return (
+        out.replace(/^<div class="([^"]*)"/, (_match, classes: string) => {
+          token.attrJoin('class', classes);
+          return `<div${self.renderAttrs(token)}`;
+        }) + '\n'
+      );
+    }
   }
 
   return (
@@ -205,6 +289,8 @@ Markdown.use(LinkTarget);
 Markdown.use(ImageStyle);
 Markdown.use(TableStyle);
 Markdown.use(MarkdownItKatex);
+Markdown.use(TaskList);
+Markdown.use(AssistantFormatting);
 
 /**
  * Render untrusted markdown content (currently: AI Assistant
@@ -213,8 +299,8 @@ Markdown.use(MarkdownItKatex);
  * duration of the call.
  *
  * Why share the instance: the bundle-weight + extension-state cost
- * of a second markdown-it is non-trivial (highlight.js + KaTeX +
- * five plugins). The preview's `html: true` is fine for user-typed
+ * of a second markdown-it is non-trivial (highlight.js, KaTeX and
+ * Markdown extensions). The preview's `html: true` is fine for user-typed
  * content but unsafe for model output — the model could emit
  * `<script>` tags or other XSS vectors. We flip the option
  * synchronously around `render(...)` so any concurrent (impossible
@@ -223,12 +309,28 @@ Markdown.use(MarkdownItKatex);
  * (linkify, breaks, the highlight callback, the loaded plugins) are
  * preserved.
  */
-export function renderAssistantMarkdown(content: string): string {
+export function renderAssistantMarkdown(
+  content: string,
+  {
+    scrollableTables = false,
+    chat,
+  }: {
+    scrollableTables?: boolean;
+    chat?: { documentId: string; copyLabel?: string };
+  } = {},
+): string {
   const previous = Markdown.options.html;
   Markdown.set({ html: false });
   try {
-    return Markdown.render(content);
+    if (chat) Markdown.enable(assistantFeatureRules);
+    return Markdown.render(content, {
+      scrollableTables,
+      assistantChat: Boolean(chat),
+      docId: chat?.documentId.replace(/[^a-zA-Z0-9_-]/g, ''),
+      copyLabel: chat?.copyLabel,
+    });
   } finally {
+    if (chat) Markdown.disable(assistantFeatureRules);
     Markdown.set({ html: previous });
   }
 }

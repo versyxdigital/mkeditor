@@ -8,13 +8,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
   # Read the version from package.json once and decide whether to build
   # anything at all. If a tag for the current version already exists
   # we treat this as a non-release push and skip the matrix entirely.
   check:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
@@ -24,6 +26,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # need full history for the tag check
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
       - name: Read version + check tag
         id: read
         run: |
@@ -58,16 +63,102 @@ jobs:
           - os: windows-latest
             platform: win
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MKEDITOR_ENABLE_GOOGLE_DRIVE: ${{ vars.MKEDITOR_ENABLE_GOOGLE_DRIVE || 'false' }}
+      MKEDITOR_SIGNPATH_DIR: ${{ github.workspace }}\out\signpath
+      MKEDITOR_SIGNPATH_POLICY: release-signing
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci
-      - name: Build installer
+      - name: Check Windows signing secret
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
+            throw 'Configure SIGNPATH_API_TOKEN with release-signing Submitter permission.'
+          }
+      - name: Build Linux installer
+        if: runner.os != 'Windows'
         run: npm run make-installer
-      - name: Upload artifacts
+        env:
+          MKEDITOR_GOOGLE_CLIENT_ID: ${{ secrets.MKEDITOR_GOOGLE_CLIENT_ID }}
+          MKEDITOR_GOOGLE_CLIENT_SECRET: ${{ secrets.MKEDITOR_GOOGLE_CLIENT_SECRET }}
+          MKEDITOR_REQUIRE_GOOGLE_DRIVE: 'true'
+          MKEDITOR_DROPBOX_APP_KEY: ${{ secrets.MKEDITOR_DROPBOX_APP_KEY }}
+          MKEDITOR_REQUIRE_DROPBOX: 'true'
+      - name: Compile Windows application
+        if: runner.os == 'Windows'
+        run: npm run build-all
+        env:
+          MKEDITOR_GOOGLE_CLIENT_ID: ${{ secrets.MKEDITOR_GOOGLE_CLIENT_ID }}
+          MKEDITOR_GOOGLE_CLIENT_SECRET: ${{ secrets.MKEDITOR_GOOGLE_CLIENT_SECRET }}
+          MKEDITOR_REQUIRE_GOOGLE_DRIVE: 'true'
+          MKEDITOR_DROPBOX_APP_KEY: ${{ secrets.MKEDITOR_DROPBOX_APP_KEY }}
+          MKEDITOR_REQUIRE_DROPBOX: 'true'
+      - name: Start Windows packaging
+        if: runner.os == 'Windows'
+        run: node scripts/signpath/run.cjs start
+      - name: Sign Windows application
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/signpath-stage
+        with:
+          stage: application
+          configuration: mkeditor-windows-application
+          signing-policy: release-signing
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Sign Windows uninstaller
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/signpath-stage
+        with:
+          stage: uninstaller
+          configuration: mkeditor-windows-installer
+          signing-policy: release-signing
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Sign Windows installer
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/signpath-stage
+        with:
+          stage: installer
+          configuration: mkeditor-windows-installer
+          signing-policy: release-signing
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Verify Windows package and update hashes
+        if: runner.os == 'Windows'
+        run: node scripts/signpath/run.cjs finish
+      - name: Upload signed Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-win
+          path: |
+            out/signpath/build/mkeditor-setup-*.exe
+            out/signpath/build/mkeditor-setup-*.exe.blockmap
+            out/signpath/build/latest.yml
+          if-no-files-found: error
+      - name: Stop Windows packaging worker
+        if: always() && runner.os == 'Windows'
+        run: node scripts/signpath/run.cjs stop
+      - name: Upload Windows signing diagnostics
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-release-diagnostics
+          path: |
+            out/signpath/packaging.log
+            out/signpath/result.json
+            out/signpath/*/verified.json
+            out/signpath/verification.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload Linux artifacts
+        if: runner.os != 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.platform }}
@@ -77,20 +168,63 @@ jobs:
             releases/**/latest*.yml
           if-no-files-found: error
 
+  web:
+    needs: check
+    if: needs.check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    env:
+      MKEDITOR_ENABLE_GOOGLE_DRIVE: ${{ vars.MKEDITOR_ENABLE_GOOGLE_DRIVE || 'false' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build web editor
+        run: npm run build-web
+        env:
+          MKEDITOR_WEB_GOOGLE_CLIENT_ID: ${{ vars.MKEDITOR_WEB_GOOGLE_CLIENT_ID || secrets.MKEDITOR_WEB_GOOGLE_CLIENT_ID }}
+          MKEDITOR_WEB_DROPBOX_APP_KEY: ${{ vars.MKEDITOR_WEB_DROPBOX_APP_KEY || secrets.MKEDITOR_WEB_DROPBOX_APP_KEY || secrets.MKEDITOR_DROPBOX_APP_KEY }}
+          MKEDITOR_REQUIRE_WEB_CLOUD: 'true'
+      - name: Package website
+        working-directory: out/web
+        env:
+          WEB_VERSION: ${{ needs.check.outputs.version }}
+        run: zip -r "../mkeditor-web-$WEB_VERSION.zip" .
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-editor
+          path: out/mkeditor-web-*.zip
+          if-no-files-found: error
+
   # Collect every per-platform artifact and publish them under a single
   # tagged release. `merge-multiple: true` flattens the per-job
   # subfolders into a single working dir, so the glob below stays
   # platform-agnostic.
   release:
-    needs: [check, build]
+    needs: [check, build, web]
     if: needs.check.outputs.exists == 'false'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - name: Download all artifacts
+      # Explicitly exclude SignPath's unsigned inputs and diagnostic artifacts.
+      - name: Download final installers
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          pattern: installer-*
+          path: artifacts/installers
           merge-multiple: true
+      - name: Download web editor
+        uses: actions/download-artifact@v4
+        with:
+          name: web-editor
+          path: artifacts/web
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
@@ -101,3 +235,4 @@ jobs:
           files: |
             artifacts/**/mkeditor-setup-*
             artifacts/**/latest*.yml
+            artifacts/**/mkeditor-web-*.zip

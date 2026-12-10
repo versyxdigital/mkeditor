@@ -2,6 +2,10 @@ export interface FileExplorerSettings {
   extensions: string[];
 }
 
+export interface PasteImagesSettings {
+  directory: string;
+}
+
 export interface EditorSettings {
   autoindent: boolean;
   darkmode: boolean;
@@ -11,8 +15,11 @@ export interface EditorSettings {
   systemtheme: boolean;
   scrollsync: boolean;
   sessionRestore: boolean;
+  assistantAutoOpenFiles: boolean;
+  editorVisible: boolean;
   locale: string;
   fileExplorer: FileExplorerSettings;
+  pasteImages: PasteImagesSettings;
 }
 
 export interface ExportSettings {

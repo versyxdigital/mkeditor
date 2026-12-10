@@ -1,0 +1,52 @@
+name: Sign a Windows packaging stage
+description: Upload one executable, sign it through SignPath, and verify it before packaging resumes.
+inputs:
+  stage:
+    description: application, uninstaller, or installer
+    required: true
+  configuration:
+    description: SignPath artifact configuration slug
+    required: true
+  api-token:
+    description: SignPath CI submitter token
+    required: true
+  signing-policy:
+    description: Explicit test-signing or release-signing policy
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Wait for the executable
+      id: pending
+      shell: pwsh
+      env:
+        SIGNING_STAGE: ${{ inputs.stage }}
+        MKEDITOR_SIGNPATH_POLICY: ${{ inputs.signing-policy }}
+      run: node scripts/signpath/run.cjs wait $env:SIGNING_STAGE
+    - name: Upload unsigned executable
+      id: unsigned
+      uses: actions/upload-artifact@v4
+      with:
+        name: signpath-unsigned-${{ inputs.stage }}
+        path: ${{ steps.pending.outputs.input }}
+        if-no-files-found: error
+        retention-days: 2
+    - name: Request signature
+      uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+      with:
+        api-token: ${{ inputs.api-token }}
+        organization-id: adb3da88-3c4a-4ed8-bc07-edaceab3ff3f
+        project-slug: mkeditor
+        signing-policy-slug: ${{ inputs.signing-policy }}
+        artifact-configuration-slug: ${{ inputs.configuration }}
+        github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+        github-token: ${{ github.token }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 1200
+        output-artifact-directory: ${{ steps.pending.outputs.output }}
+    - name: Verify signature and resume packaging
+      shell: pwsh
+      env:
+        SIGNING_STAGE: ${{ inputs.stage }}
+        MKEDITOR_SIGNPATH_POLICY: ${{ inputs.signing-policy }}
+      run: node scripts/signpath/run.cjs verify $env:SIGNING_STAGE
